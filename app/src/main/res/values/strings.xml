@@ -5,4 +5,6 @@
     <string name="notification_listener_label">ARFIN AI Notification Assistant</string>
     <string name="live_wallpaper_label">ARFIN AI Neural Orb</string>
     <string name="live_wallpaper_description">Interactive futuristic ARFIN AI cosmic neural orb live wallpaper.</string>
+    <!-- Replaced by google-services.json in a configured Firebase project. -->
+    <string name="default_web_client_id">not-configured.apps.googleusercontent.com</string>
 </resources>
