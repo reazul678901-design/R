@@ -26,6 +26,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.credentials.CredentialManager
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -38,6 +39,9 @@ import com.example.firebase.signOutCloudAccount
 import com.example.service.ArfinAccessibilityService
 import com.example.service.ArfinNotificationListenerService
 import com.example.service.ArfinOverlayService
+import com.example.ads.ArfinAdManager
+import com.example.ui.components.ArfinAdBanner
+import android.app.Activity
 import com.example.ui.components.AutoSaveIndicatorBadge
 import com.example.viewmodel.ArfinMainViewModel
 import com.example.viewmodel.ArfinWorkspaceViewModel
@@ -374,7 +378,19 @@ fun CompleteSettingsScreen(
 
             // E. CHARACTER & FEELINGS
             item {
-                SettingsSectionCard("E", "E. Character, Feelings & Personality", "Live Maya-style mood, personality & avatar", expandedSection == "E", { expandedSection = if (expandedSection == "E") "" else "E" }) {
+                SettingsSectionCard("E", "E. Character, Feelings & Personality", "Live Maya-style Auto Feeling Service, mood & avatar", expandedSection == "E", { expandedSection = if (expandedSection == "E") "" else "E" }) {
+                    SettingsToggleRow("Auto Feeling Service (অটো সার্ভিস চালু)", settings.autoFeelingServiceEnabled) { enable ->
+                        mainViewModel.setAutoFeelingServiceEnabled(enable)
+                    }
+                    Text(
+                        text = if (settings.autoFeelingServiceEnabled) {
+                            "অটো সার্ভিস চালু আছে • কথাবার্তা, সময় ও ব্যাটারি অনুযায়ী ARFIN-এর মুড ও ফিলিংস নিজে থেকেই বদলাবে।"
+                        } else {
+                            "অটো সার্ভিস বন্ধ আছে • শুধু নিচের ম্যানুয়াল মুড ব্যবহার হবে।"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                     SettingsChoiceRow("Current Feeling (Emotion)", listOf("Happy", "Loving", "Calm", "Annoyed", "Hurt", "Angry"), settings.emotionMood) { v -> mainViewModel.setEmotionMood(v) }
                     SettingsChoiceRow("Personality Mode", listOf("Friendly", "Professional", "Technical", "Energetic", "Calm"), settings.personalityMode) { v -> save { it.copy(personalityMode = v) } }
                     SettingsChoiceRow("Avatar Core Style", listOf("Hologram Core", "Cyber Prism", "Aurora Ring", "Minimal Pulse"), settings.avatarStyle) { v -> save { it.copy(avatarStyle = v) } }
@@ -561,6 +577,90 @@ fun CompleteSettingsScreen(
                         modifier = Modifier.fillMaxWidth().testTag("settings_reset_all_button")
                     ) {
                         Text("Reset All Settings")
+                    }
+                }
+            }
+
+            // Section O: Google Mobile Ads SDK & Monetization
+            item {
+                SettingsSectionCard(
+                    id = "ads_monetization",
+                    title = "O. Ad SDK & Monetization (বিজ্ঞাপন SDK)",
+                    subtitle = "Google Mobile Ads SDK, Test Banners, Interstitial Units",
+                    expanded = expandedSection == "ads_monetization",
+                    onToggle = {
+                        expandedSection = if (expandedSection == "ads_monetization") "" else "ads_monetization"
+                    }
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text(
+                            text = "Google Mobile Ads (AdMob) SDK স্ট্যাটাস ও টেস্ট ইউনিট। এটি অ্যাপের ব্যাকগ্রাউন্ড বা ডিসপ্লে যাতে মসৃণ থাকে তার সাথে সমন্বয় করে কাজ করে।",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text("• SDK Provider: Google Play Services Ads v23.0.0", style = MaterialTheme.typography.labelSmall)
+                                Text("• Status: Initialized & Active", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                Text("• Test App ID: ca-app-pub-3940256099942544~3347511713", style = MaterialTheme.typography.labelSmall)
+                                Text("• Banner Unit: ca-app-pub-3940256099942544/6300978111", style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
+
+                        // Live Banner Ad Preview
+                        ArfinAdBanner(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 4.dp)
+                        )
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Button(
+                                onClick = {
+                                    statusNotice = "ইন্টারস্টিশিয়াল অ্যাড লোড হচ্ছে..."
+                                    ArfinAdManager.loadInterstitialAd(
+                                        context = context,
+                                        onLoaded = {
+                                            statusNotice = "অ্যাড লোড হয়েছে! দেখানোর জন্য প্রস্তুত।"
+                                        },
+                                        onFailed = { err ->
+                                            statusNotice = "লোড ব্যর্থ: $err"
+                                        }
+                                    )
+                                },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("load_interstitial_ad_button")
+                            ) {
+                                Text("অ্যাড লোড করুন", fontSize = 12.sp)
+                            }
+
+                            OutlinedButton(
+                                onClick = {
+                                    val activity = context as? Activity
+                                    if (activity != null) {
+                                        ArfinAdManager.showInterstitialAd(activity) {
+                                            statusNotice = "অ্যাড বন্ধ করা হয়েছে।"
+                                        }
+                                    } else {
+                                        statusNotice = "অ্যাক্টিভিটি পাওয়া যায়নি।"
+                                    }
+                                },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("show_interstitial_ad_button")
+                            ) {
+                                Text("অ্যাড দেখান", fontSize = 12.sp)
+                            }
+                        }
                     }
                 }
             }

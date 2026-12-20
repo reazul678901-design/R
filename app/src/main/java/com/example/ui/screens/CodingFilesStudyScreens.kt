@@ -51,20 +51,23 @@ fun ArfinCodingScreen(
     val repos by viewModel.githubRepos.collectAsStateWithLifecycle()
 
     var prompt by remember { mutableStateOf("") }
-    var activeTab by remember { mutableIntStateOf(0) } // 0=Code, 1=Live Web Preview, 2=GitHub & Vercel
+    var activeTab by remember { mutableIntStateOf(0) } // 0=Code, 1=Preview, 2=APK Builder, 3=GitHub/Vercel
     var targetRepo by remember { mutableStateOf("") }
     var targetPath by remember { mutableStateOf("index.html") }
     var vercelProject by remember { mutableStateOf("arfin-web-app") }
 
     Column(modifier = Modifier.fillMaxSize()) {
         TopAppBar(
-            title = { Text("ARFIN Coding & Web Lab") },
+            title = { Text("ARFIN Coding & APK Lab") },
             navigationIcon = {
                 IconButton(onClick = onBack, modifier = Modifier.testTag("coding_back_button")) {
                     Icon(Icons.Default.ArrowBackIosNew, contentDescription = "Back")
                 }
             },
             actions = {
+                IconButton(onClick = { activeTab = 2 }, modifier = Modifier.testTag("coding_open_apk_builder")) {
+                    Icon(Icons.Default.Android, contentDescription = "Convert Code to APK")
+                }
                 IconButton(onClick = { viewModel.exportCodingProjectZip("arfin_studio_project") }, modifier = Modifier.testTag("coding_export_zip")) {
                     Icon(Icons.Default.FolderZip, contentDescription = "Export ZIP")
                 }
@@ -72,9 +75,10 @@ fun ArfinCodingScreen(
         )
 
         TabRow(selectedTabIndex = activeTab) {
-            Tab(selected = activeTab == 0, onClick = { activeTab = 0 }, text = { Text("Code AI") })
-            Tab(selected = activeTab == 1, onClick = { activeTab = 1 }, text = { Text("Web Preview") })
-            Tab(selected = activeTab == 2, onClick = { activeTab = 2 }, text = { Text("GitHub / Vercel") })
+            Tab(selected = activeTab == 0, onClick = { activeTab = 0 }, text = { Text("Code AI", maxLines = 1) })
+            Tab(selected = activeTab == 1, onClick = { activeTab = 1 }, text = { Text("Preview", maxLines = 1) })
+            Tab(selected = activeTab == 2, onClick = { activeTab = 2 }, text = { Text("APK", maxLines = 1) })
+            Tab(selected = activeTab == 3, onClick = { activeTab = 3 }, text = { Text("GitHub", maxLines = 1) })
         }
 
         when (activeTab) {
@@ -84,7 +88,7 @@ fun ArfinCodingScreen(
             ) {
                 item {
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(listOf("HTML/CSS/JS", "Python", "Kotlin / Android")) { lang ->
+                        items(listOf("HTML/CSS/JS", "Python", "Kotlin / Android", "Java")) { lang ->
                             FilterChip(
                                 selected = language == lang,
                                 onClick = { viewModel.setCodingLanguage(lang) },
@@ -113,6 +117,16 @@ fun ArfinCodingScreen(
                         OutlinedButton(onClick = { viewModel.generateCode(prompt, "Explain") }, modifier = Modifier.weight(1f)) {
                             Text("Explain")
                         }
+                    }
+                }
+                item {
+                    FilledTonalButton(
+                        onClick = { activeTab = 2 },
+                        modifier = Modifier.fillMaxWidth().testTag("coding_quick_convert_apk_button")
+                    ) {
+                        Icon(Icons.Default.Android, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("এই কোডকে APK-তে রূপান্তর করো →")
                     }
                 }
                 if (isBusy) {
@@ -158,7 +172,17 @@ fun ArfinCodingScreen(
                 )
             }
 
-            2 -> LazyColumn(
+            2 -> ApkBuilderTab(
+                viewModel = viewModel,
+                initialCode = if (language == "HTML/CSS/JS" && htmlCode.isNotBlank()) htmlCode else codeOutput.ifBlank { htmlCode },
+                initialLanguage = language,
+                onPreviewHtml = { html ->
+                    viewModel.applyRawHtmlToPreview(html)
+                    activeTab = 1
+                }
+            )
+
+            3 -> LazyColumn(
                 modifier = Modifier.fillMaxSize().padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {

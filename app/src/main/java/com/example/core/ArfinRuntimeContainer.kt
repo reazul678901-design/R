@@ -15,16 +15,22 @@ import com.example.files.DocumentManagerEngine
 import com.example.research.WebResearchEngine
 import com.example.voice.ArfinVoiceManager
 import com.example.voice.VoiceCloneEngine
+import android.os.BatteryManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import java.util.Calendar
 
 class ArfinRuntimeContainer private constructor(appContext: Context) {
 
@@ -50,11 +56,74 @@ class ArfinRuntimeContainer private constructor(appContext: Context) {
         .map { list -> list.firstOrNull { it.isActive } }
         .stateIn(appScope, SharingStarted.Eagerly, null)
 
+    private val appContextRef = appContext.applicationContext
+
+    @Volatile
+    var lastInteractionTimestampMs: Long = System.currentTimeMillis()
+        private set
+
+    private var feelingLoopJob: Job? = null
+
+    private val _autoFeelingActive = MutableStateFlow(true)
+    val autoFeelingActive: StateFlow<Boolean> = _autoFeelingActive.asStateFlow()
+
     private val _overlayReplyText = MutableStateFlow("বলো বন্ধু, আমি শুনছি ও তোমার স্ক্রিনের সব কাজ করতে প্রস্তুত!")
     val overlayReplyText: StateFlow<String> = _overlayReplyText.asStateFlow()
 
     private val _overlayLastHeard = MutableStateFlow("")
     val overlayLastHeard: StateFlow<String> = _overlayLastHeard.asStateFlow()
+
+    init {
+        startAutoFeelingLoop()
+    }
+
+    fun markUserInteraction() {
+        lastInteractionTimestampMs = System.currentTimeMillis()
+    }
+
+    fun startAutoFeelingLoop() {
+        if (feelingLoopJob?.isActive == true) return
+        _autoFeelingActive.value = true
+        feelingLoopJob = appScope.launch(Dispatchers.Default) {
+            while (isActive) {
+                try {
+                    val settings = latestSettings.value
+                    _autoFeelingActive.value = settings.autoFeelingServiceEnabled
+                    if (settings.autoFeelingServiceEnabled) {
+                        val bm = appContextRef.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager
+                        val batteryPct = bm?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+                            ?.takeIf { it in 1..100 } ?: 80
+                        val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+                        val idleMinutes = ((System.currentTimeMillis() - lastInteractionTimestampMs) / 60_000L)
+                            .coerceAtLeast(0L)
+                        val updated = ArfinEmotionEngine.evaluateAmbientTick(
+                            currentMood = settings.emotionMood,
+                            currentScore = settings.emotionScore,
+                            hourOfDay = hour,
+                            batteryPercent = batteryPct,
+                            minutesSinceLastInteraction = idleMinutes
+                        )
+                        if (updated.mood != settings.emotionMood ||
+                            updated.score != settings.emotionScore ||
+                            updated.reason != settings.emotionReason
+                        ) {
+                            settingsStore.updateSettings {
+                                it.copy(
+                                    emotionMood = updated.mood,
+                                    emotionScore = updated.score,
+                                    emotionReason = updated.reason
+                                )
+                            }
+                        }
+                    }
+                } catch (_: CancellationException) {
+                    throw CancellationException()
+                } catch (_: Exception) {
+                }
+                delay(60_000L)
+            }
+        }
+    }
 
     fun updateOverlayHeard(text: String) {
         _overlayLastHeard.value = text
@@ -110,13 +179,23 @@ class ArfinRuntimeContainer private constructor(appContext: Context) {
                 return
             }
 
-            // 2. Conversational answer over Overlay
+            // 2. Conversational answer over Overlay (updates & persists Feeling automatically)
+            markUserInteraction()
             _overlayReplyText.value = "${curSettings.assistantName} ভাবছে..."
             val nextEmotion = ArfinEmotionEngine.evaluateUserMessage(
                 userMessage = cleanedPrompt,
                 currentMood = curSettings.emotionMood,
                 currentScore = curSettings.emotionScore
             )
+            if (curSettings.autoFeelingServiceEnabled) {
+                settingsStore.updateSettings {
+                    it.copy(
+                        emotionMood = nextEmotion.mood,
+                        emotionScore = nextEmotion.score,
+                        emotionReason = nextEmotion.reason
+                    )
+                }
+            }
             val emotionalSettings = curSettings.copy(
                 emotionMood = nextEmotion.mood,
                 emotionScore = nextEmotion.score,

@@ -10,6 +10,8 @@ import com.example.ai.ArfinAiEngine
 import com.example.ai.WhiteboardLesson
 import com.example.ai.formatAiErrorMessage
 import com.example.catalog.ArfinToolItem
+import com.example.coding.ApkBuildConfig
+import com.example.coding.ApkProjectBuilder
 import com.example.coding.CodingStudioBridge
 import com.example.coding.GitHubRepoSummary
 import com.example.coding.VercelDeploymentResult
@@ -32,6 +34,7 @@ import com.example.service.CapturedNotification
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -94,6 +97,28 @@ h1{color:#00E5FF;margin:0 0 8px}</style></head>
 
     private val _vercelResult = MutableStateFlow<VercelDeploymentResult?>(null)
     val vercelResult: StateFlow<VercelDeploymentResult?> = _vercelResult.asStateFlow()
+
+    // Code-to-APK Builder state
+    private val _apkBusy = MutableStateFlow(false)
+    val apkBusy: StateFlow<Boolean> = _apkBusy.asStateFlow()
+
+    private val _apkProgress = MutableStateFlow(0f)
+    val apkProgress: StateFlow<Float> = _apkProgress.asStateFlow()
+
+    private val _apkStatusMessage = MutableStateFlow<String?>(null)
+    val apkStatusMessage: StateFlow<String?> = _apkStatusMessage.asStateFlow()
+
+    private val _apkExportedFilePath = MutableStateFlow<String?>(null)
+    val apkExportedFilePath: StateFlow<String?> = _apkExportedFilePath.asStateFlow()
+
+    private val _apkWorkflowUrl = MutableStateFlow<String?>(null)
+    val apkWorkflowUrl: StateFlow<String?> = _apkWorkflowUrl.asStateFlow()
+
+    private val _apkLastRepoFullName = MutableStateFlow<String?>(null)
+    val apkLastRepoFullName: StateFlow<String?> = _apkLastRepoFullName.asStateFlow()
+
+    private val _apkGeneratedFileCount = MutableStateFlow(0)
+    val apkGeneratedFileCount: StateFlow<Int> = _apkGeneratedFileCount.asStateFlow()
 
     // Documents
     private val _docSearchQuery = MutableStateFlow("")
@@ -319,6 +344,197 @@ h1{color:#00E5FF;margin:0 0 8px}</style></head>
             documentEngine.shareFile(File(item.path), "application/zip")
             _codingStatusMessage.value = "Exported ${item.name}"
         }
+    }
+
+    fun hasGitHubToken(): Boolean =
+        credentialStore.getSecret(SecureCredentialStore.KEY_GITHUB_TOKEN).isNotBlank()
+
+    /**
+     * Converts any code (HTML/CSS/JS, Kotlin, Java, Python) into a complete, ready-to-compile
+     * Android Gradle project (.zip) containing AndroidManifest, MainActivity, resources, icons,
+     * and .github/workflows/build-apk.yml. Works 100% offline.
+     */
+    fun exportApkProjectZip(rawCode: String, config: ApkBuildConfig) {
+        viewModelScope.launch {
+            _apkBusy.value = true
+            _apkProgress.value = 0.25f
+            _apkStatusMessage.value = "কোড বিশ্লেষণ করে সম্পূর্ণ Android APK Project তৈরি হচ্ছে..."
+            runCatching {
+                val bundle = ApkProjectBuilder.buildCompleteProject(
+                    rawInput = rawCode,
+                    hintLanguage = _codingLanguage.value,
+                    inputConfig = config
+                )
+                _apkGeneratedFileCount.value = bundle.files.size
+                _apkProgress.value = 0.65f
+                val zipName = ApkProjectBuilder.sanitizeRepoSlug(bundle.config.appName) + "_android_project"
+                val item = documentEngine.createZipBundle(zipName, bundle.files)
+                Triple(item, bundle.detectedLanguage, bundle.files.size)
+            }.onSuccess { (item, detectedLang, fileCount) ->
+                _apkProgress.value = 1f
+                _apkExportedFilePath.value = item.path
+                _apkStatusMessage.value = "✅ APK Project ZIP প্রস্তুত! ($detectedLang • $fileCount ফাইল) — ${item.name}\nএটি Android Studio বা GitHub-এ আপলোড করলেই আসল APK তৈরি হবে।"
+                refreshDocuments()
+                documentEngine.shareFile(File(item.path), "application/zip")
+            }.onFailure { err ->
+                _apkProgress.value = 0f
+                _apkStatusMessage.value = "এরর: ${err.message}"
+            }
+            _apkBusy.value = false
+        }
+    }
+
+    /**
+     * Real Cloud APK Build Pipeline:
+     * 1) Wraps any code into a full Gradle Android project + .github/workflows/build-apk.yml
+     * 2) Creates/reuses GitHub repo using user's configured token
+     * 3) Pushes all files in ONE atomic Git commit
+     * 4) Polls GitHub Actions until app-debug.apk finishes compiling
+     * 5) Downloads & extracts the real installable .apk right onto the phone!
+     */
+    fun buildRealApkOnCloud(
+        rawCode: String,
+        config: ApkBuildConfig,
+        repoNameInput: String
+    ) {
+        viewModelScope.launch {
+            val token = credentialStore.getSecret(SecureCredentialStore.KEY_GITHUB_TOKEN)
+            if (token.isBlank()) {
+                _apkStatusMessage.value = "⚠️ Cloud APK Build এর জন্য Settings → Section N (API Credentials)-এ GitHub Token যোগ করো। অথবা নিচের 'APK Project (.ZIP)' বাটনে ট্যাপ করে টোকেন ছাড়াই প্রজেক্ট এক্সপোর্ট করো!"
+                return@launch
+            }
+            _apkBusy.value = true
+            _apkProgress.value = 0.1f
+            _apkExportedFilePath.value = null
+            _apkWorkflowUrl.value = null
+            runCatching {
+                val bundle = ApkProjectBuilder.buildCompleteProject(
+                    rawInput = rawCode,
+                    hintLanguage = _codingLanguage.value,
+                    inputConfig = config
+                )
+                _apkGeneratedFileCount.value = bundle.files.size
+                _apkStatusMessage.value = "১/৪ • ${bundle.detectedLanguage} কোডকে ${bundle.files.size}টি Android ফাইলে রূপান্তর করা হয়েছে। GitHub repo প্রস্তুত হচ্ছে..."
+                _apkProgress.value = 0.25f
+
+                val repoName = repoNameInput.trim().ifBlank { ApkProjectBuilder.sanitizeRepoSlug(bundle.config.appName) }
+                val repo = codingBridge.ensureOrCreateRepo(token, repoName, isPrivate = false)
+                _apkLastRepoFullName.value = repo.fullName
+
+                _apkStatusMessage.value = "২/৪ • ${repo.fullName} এ প্রজেক্ট ও APK Workflow পুশ হচ্ছে..."
+                _apkProgress.value = 0.45f
+                val actionsUrl = codingBridge.pushProjectAtomic(
+                    githubToken = token,
+                    repoFullName = repo.fullName,
+                    branch = repo.defaultBranch,
+                    files = bundle.files,
+                    commitMessage = "ARFIN AI: Build ${bundle.config.appName} APK"
+                )
+                _apkWorkflowUrl.value = actionsUrl
+
+                _apkStatusMessage.value = "৩/৪ • GitHub Cloud এ আসল app-debug.apk কম্পাইল হচ্ছে... (সাধারণত ২-৩ মিনিট লাগে)"
+                _apkProgress.value = 0.6f
+
+                // Poll up to ~3.5 minutes (21 x 10s)
+                var readyArtifactUrl: String? = null
+                var finalConclusion: String? = null
+                for (attempt in 1..21) {
+                    delay(10_000L)
+                    val wf = codingBridge.fetchLatestApkWorkflowStatus(token, repo.fullName)
+                    _apkWorkflowUrl.value = wf.htmlUrl
+                    _apkProgress.value = (0.6f + attempt * 0.015f).coerceAtMost(0.92f)
+                    if (wf.status == "completed") {
+                        finalConclusion = wf.conclusion
+                        readyArtifactUrl = wf.artifactDownloadUrl
+                        break
+                    } else {
+                        _apkStatusMessage.value = "৩/৪ • Cloud Build চলছে (${wf.status}) • চেক #$attempt — অনুগ্রহ করে অপেক্ষা করো..."
+                    }
+                }
+
+                if (finalConclusion == "success" && !readyArtifactUrl.isNullOrBlank()) {
+                    _apkStatusMessage.value = "৪/৪ • আসল APK ডাউনলোড ও আনপ্যাক হচ্ছে..."
+                    _apkProgress.value = 0.95f
+                    val docsDir = File(getApplication<Application>().filesDir, "arfin_docs")
+                    val apkFile = codingBridge.downloadAndExtractApk(
+                        githubToken = token,
+                        artifactZipUrl = readyArtifactUrl,
+                        outputDir = docsDir,
+                        baseName = bundle.config.appName
+                    )
+                    _apkExportedFilePath.value = apkFile.absolutePath
+                    _apkProgress.value = 1f
+                    refreshDocuments()
+                    documentEngine.shareFile(apkFile, "application/vnd.android.package-archive")
+                    _apkStatusMessage.value = "🎉 সফল! আসল APK তৈরি ও সেভ হয়েছে: ${apkFile.name} (${apkFile.length() / 1024} KB)"
+                } else if (finalConclusion != null && finalConclusion != "success") {
+                    _apkProgress.value = 0f
+                    _apkStatusMessage.value = "Cloud Build ব্যর্থ হয়েছে ($finalConclusion)। Actions লিংক খুলে লগ দেখে নাও।"
+                } else {
+                    _apkProgress.value = 0.85f
+                    _apkStatusMessage.value = "Cloud Build এখনো চলছে! ১-২ মিনিট পর 'Status চেক ও APK ডাউনলোড' বাটনে ট্যাপ করো।"
+                }
+            }.onFailure { err ->
+                _apkProgress.value = 0f
+                _apkStatusMessage.value = "APK Build এরর: ${err.message}"
+            }
+            _apkBusy.value = false
+        }
+    }
+
+    fun checkCloudApkBuildStatus(repoFullName: String, appName: String) {
+        viewModelScope.launch {
+            val token = credentialStore.getSecret(SecureCredentialStore.KEY_GITHUB_TOKEN)
+            if (token.isBlank()) {
+                _apkStatusMessage.value = "Settings → Section N এ GitHub Token যোগ করো।"
+                return@launch
+            }
+            val targetRepo = repoFullName.ifBlank { _apkLastRepoFullName.value.orEmpty() }
+            if (targetRepo.isBlank()) {
+                _apkStatusMessage.value = "আগে একবার Cloud Build চালু করো।"
+                return@launch
+            }
+            _apkBusy.value = true
+            runCatching {
+                val wf = codingBridge.fetchLatestApkWorkflowStatus(token, targetRepo)
+                _apkWorkflowUrl.value = wf.htmlUrl
+                if (wf.status == "completed" && wf.conclusion == "success" && !wf.artifactDownloadUrl.isNullOrBlank()) {
+                    _apkStatusMessage.value = "APK প্রস্তুত! ডাউনলোড হচ্ছে..."
+                    val docsDir = File(getApplication<Application>().filesDir, "arfin_docs")
+                    val apkFile = codingBridge.downloadAndExtractApk(token, wf.artifactDownloadUrl, docsDir, appName)
+                    _apkExportedFilePath.value = apkFile.absolutePath
+                    _apkProgress.value = 1f
+                    refreshDocuments()
+                    documentEngine.shareFile(apkFile, "application/vnd.android.package-archive")
+                    _apkStatusMessage.value = "🎉 আসল APK ডাউনলোড হয়েছে: ${apkFile.name} (${apkFile.length() / 1024} KB)"
+                } else if (wf.status == "completed") {
+                    _apkStatusMessage.value = "Build শেষ হয়েছে, ফলাফল: ${wf.conclusion ?: "unknown"}। Actions লগ খোলো।"
+                } else {
+                    _apkStatusMessage.value = "Build এখনো চলছে (${wf.status})... কিছুক্ষণ পর আবার চেক করো।"
+                }
+            }.onFailure { err ->
+                _apkStatusMessage.value = "Status চেক এরর: ${err.message}"
+            }
+            _apkBusy.value = false
+        }
+    }
+
+    fun shareExportedApkOrZip(path: String) {
+        val file = File(path)
+        if (!file.exists()) {
+            _apkStatusMessage.value = "ফাইল পাওয়া যায়নি।"
+            return
+        }
+        val mime = if (file.extension.equals("apk", ignoreCase = true)) {
+            "application/vnd.android.package-archive"
+        } else {
+            "application/zip"
+        }
+        documentEngine.shareFile(file, mime)
+    }
+
+    fun applyRawHtmlToPreview(html: String) {
+        if (html.isNotBlank()) _generatedHtml.value = html
     }
 
     // Documents

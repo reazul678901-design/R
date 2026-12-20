@@ -76,6 +76,7 @@ data class ArfinSettings(
     val emotionMood: String = "Happy", // Happy, Loving, Calm, Annoyed, Hurt, Angry
     val emotionScore: Int = 65, // -100..+100
     val emotionReason: String = "Ready to talk with feeling",
+    val autoFeelingServiceEnabled: Boolean = true,
     val avatarStyle: String = "Hologram Core", // Hologram Core, Cyber Prism, Aurora Ring, Minimal Pulse
     val animatedCharacter: Boolean = true,
     val responseStyle: String = "Balanced", // Concise, Balanced, Detailed
@@ -163,6 +164,7 @@ class SettingsDataStore(private val context: Context) {
                 emotionMood = prefs[KEY_EMOTION_MOOD] ?: "Happy",
                 emotionScore = prefs[KEY_EMOTION_SCORE] ?: 65,
                 emotionReason = prefs[KEY_EMOTION_REASON] ?: "Ready to talk with feeling",
+                autoFeelingServiceEnabled = prefs[KEY_AUTO_FEELING_SERVICE] ?: true,
                 avatarStyle = prefs[KEY_AVATAR_STYLE] ?: "Hologram Core",
                 animatedCharacter = prefs[KEY_ANIM_CHAR] ?: true,
                 responseStyle = prefs[KEY_RESPONSE_STYLE] ?: "Balanced",
@@ -240,6 +242,7 @@ class SettingsDataStore(private val context: Context) {
                     emotionMood = prefs[KEY_EMOTION_MOOD] ?: "Happy",
                     emotionScore = prefs[KEY_EMOTION_SCORE] ?: 65,
                     emotionReason = prefs[KEY_EMOTION_REASON] ?: "Ready to talk with feeling",
+                    autoFeelingServiceEnabled = prefs[KEY_AUTO_FEELING_SERVICE] ?: true,
                     avatarStyle = prefs[KEY_AVATAR_STYLE] ?: "Hologram Core",
                     animatedCharacter = prefs[KEY_ANIM_CHAR] ?: true,
                     responseStyle = prefs[KEY_RESPONSE_STYLE] ?: "Balanced",
@@ -302,6 +305,7 @@ class SettingsDataStore(private val context: Context) {
                 prefs[KEY_EMOTION_MOOD] = updated.emotionMood
                 prefs[KEY_EMOTION_SCORE] = updated.emotionScore
                 prefs[KEY_EMOTION_REASON] = updated.emotionReason
+                prefs[KEY_AUTO_FEELING_SERVICE] = updated.autoFeelingServiceEnabled
                 prefs[KEY_AVATAR_STYLE] = updated.avatarStyle
                 prefs[KEY_ANIM_CHAR] = updated.animatedCharacter
                 prefs[KEY_RESPONSE_STYLE] = updated.responseStyle
@@ -387,6 +391,7 @@ class SettingsDataStore(private val context: Context) {
         private val KEY_EMOTION_MOOD = stringPreferencesKey("emotion_mood")
         private val KEY_EMOTION_SCORE = intPreferencesKey("emotion_score")
         private val KEY_EMOTION_REASON = stringPreferencesKey("emotion_reason")
+        private val KEY_AUTO_FEELING_SERVICE = booleanPreferencesKey("auto_feeling_service")
         private val KEY_AVATAR_STYLE = stringPreferencesKey("avatar_style")
         private val KEY_ANIM_CHAR = booleanPreferencesKey("anim_char")
         private val KEY_RESPONSE_STYLE = stringPreferencesKey("response_style")

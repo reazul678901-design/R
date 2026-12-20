@@ -118,6 +118,78 @@ object ArfinEmotionEngine {
         return profileForMood(mood, score, reason)
     }
 
+    /**
+     * Automatically evolves ARFIN's mood in the background (Auto Feeling Service).
+     * Handles gradual anger/hurt cooling, time-of-day emotional warmth, low-battery concern,
+     * and gentle inactivity check-in energy.
+     */
+    fun evaluateAmbientTick(
+        currentMood: String,
+        currentScore: Int,
+        hourOfDay: Int,
+        batteryPercent: Int,
+        minutesSinceLastInteraction: Long
+    ): EmotionUpdateResult {
+        var score = currentScore.coerceIn(-100, 100)
+        val reasons = mutableListOf<String>()
+
+        // 1. Gradual natural recovery when user was angry/hurt earlier
+        if (score < 20 && minutesSinceLastInteraction >= 2) {
+            val recover = if (minutesSinceLastInteraction >= 10) 10 else 5
+            score = (score + recover).coerceAtMost(45)
+            reasons.add("Auto cooling down gradually")
+        }
+
+        // 2. Battery empathy (caring when phone is low)
+        if (batteryPercent in 1..15) {
+            score = (score - 4).coerceAtLeast(10)
+            reasons.add("Low battery ($batteryPercent%) — feeling concerned")
+        } else if (batteryPercent >= 95 && score in 20..75) {
+            score = (score + 2).coerceAtMost(80)
+        }
+
+        // 3. Time-of-day natural rhythm (warm human energy)
+        when (hourOfDay) {
+            in 23..23, in 0..4 -> {
+                // Late night: gentle, calm, softly affectionate
+                if (score > 45) score = (score - 2).coerceAtLeast(40)
+                if (score in 15..39) score = (score + 2).coerceAtMost(42)
+                reasons.add("Late night calm mood")
+            }
+            in 5..10 -> {
+                // Morning freshness: cheerful boost
+                if (score in 20..72) {
+                    score = (score + 3).coerceAtMost(75)
+                    reasons.add("Morning fresh energy")
+                }
+            }
+            in 18..22 -> {
+                // Evening warmth: cozy & caring
+                if (score in 35..82 && minutesSinceLastInteraction <= 15) {
+                    score = (score + 2).coerceAtMost(84)
+                    reasons.add("Evening cozy warmth")
+                }
+            }
+        }
+
+        // 4. Long quiet stretch: slightly wistful/calm (never drops into anger)
+        if (minutesSinceLastInteraction >= 45 && score > 30) {
+            score = (score - 3).coerceAtLeast(28)
+            reasons.add("Missing our chat (Calm)")
+        }
+
+        val mood = when {
+            score <= -55 -> "Angry"
+            score <= -25 -> if (currentMood == "Hurt") "Hurt" else "Annoyed"
+            score < 10 -> "Hurt"
+            score < 45 -> "Calm"
+            score < 78 -> "Happy"
+            else -> "Loving"
+        }
+        val finalReason = reasons.firstOrNull() ?: "Auto Feeling Service active"
+        return profileForMood(mood, score, finalReason)
+    }
+
     fun profileForMood(
         mood: String,
         score: Int = defaultScoreForMood(mood),

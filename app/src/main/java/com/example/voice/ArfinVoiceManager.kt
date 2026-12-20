@@ -291,13 +291,20 @@ class ArfinVoiceManager(
         if (systemTtsSupportsTargetLocale) {
             runCatching {
                 val targetPrefix = langTag.substringBefore("-").lowercase()
+                val isFemaleUser = settings.userGender.equals("Female", ignoreCase = true)
                 val preferredVoice = tts?.voices
                     ?.filter { v -> v.locale.language.equals(targetPrefix, ignoreCase = true) }
                     ?.sortedWith(
                         compareByDescending<Voice> { it.quality }
                             .thenBy { it.isNetworkConnectionRequired }
                             .thenByDescending { it.name.contains("bn-bd", ignoreCase = true) }
-                            .thenByDescending { it.name.contains("x-bn", ignoreCase = true) || it.name.contains("female", ignoreCase = true) }
+                            .thenByDescending {
+                                if (isFemaleUser) {
+                                    it.name.contains("male", ignoreCase = true) && !it.name.contains("female", ignoreCase = true)
+                                } else {
+                                    it.name.contains("female", ignoreCase = true) || it.name.contains("x-bn", ignoreCase = true)
+                                }
+                            }
                     )
                     ?.firstOrNull()
                 if (preferredVoice != null) {
@@ -310,7 +317,8 @@ class ArfinVoiceManager(
         val clonePitchMult = if (settings.clonedVoiceEnabled && clonedVoice != null) clonedVoice.pitchMultiplier else 1.0f
         val cloneRateMult = if (settings.clonedVoiceEnabled && clonedVoice != null) clonedVoice.rateMultiplier else 1.0f
         val emotion = ArfinEmotionEngine.profileForMood(settings.emotionMood, settings.emotionScore)
-        tts?.setPitch((settings.voicePitch * (preset?.pitchBias ?: 1.0f) * clonePitchMult * emotion.pitchFactor).coerceIn(0.5f, 2.0f))
+        val genderPitchMult = if (settings.userGender.equals("Female", ignoreCase = true)) 0.88f else 1.15f
+        tts?.setPitch((settings.voicePitch * (preset?.pitchBias ?: 1.0f) * clonePitchMult * emotion.pitchFactor * genderPitchMult).coerceIn(0.5f, 2.0f))
         tts?.setSpeechRate((settings.voiceSpeed * (preset?.rateBias ?: 1.0f) * cloneRateMult * emotion.rateFactor).coerceIn(0.5f, 2.0f))
     }
 

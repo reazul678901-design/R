@@ -58,6 +58,7 @@ import com.example.data.local.MessageEntity
 import com.example.data.local.displayArfinModelName
 import com.example.data.local.displayMayaVoiceName
 import com.example.service.ArfinAccessibilityService
+import com.example.ui.components.ArfinAdBanner
 import com.example.service.ArfinOverlayService
 import com.example.ui.components.ArfinAnimatedOrb
 import com.example.ui.components.NeumorphicCircleButton
@@ -216,7 +217,15 @@ fun ArfinHomeScreen(
     }
 
     val triggerMic = {
-        viewModel.stopVoiceInteraction()
+        if (voiceState == VoiceState.LISTENING || voiceState == VoiceState.SPEAKING || voiceState == VoiceState.PROCESSING || handsFreeActive || settings.autoListening) {
+            viewModel.stopVoiceInteraction()
+        } else {
+            if (!micGranted) {
+                micLauncher.launch(Manifest.permission.RECORD_AUDIO)
+            } else {
+                viewModel.resumeAutoVoice()
+            }
+        }
     }
 
     Box(
@@ -370,8 +379,8 @@ fun ArfinHomeScreen(
                         voiceState == VoiceState.SLEEPING -> "ঘুমাচ্ছি • জাগাতে বলো \"${settings.wakeWord}\""
                         micRationale != null -> micRationale!!
                         !micGranted -> "অটো কথা বলার জন্য Microphone Allow করো"
-                        handsFreeActive -> "Auto Voice চালু — যেকোনো সময় কথা বলো"
-                        else -> voiceBanner ?: "অটো ভয়েস চালু করতে Auto Mic অন করো বা Orb চাপো"
+                        handsFreeActive -> "কথা বলো জান, আমি শুনছি..."
+                        else -> voiceBanner ?: "কথা বলো, আরফিন শুনছে..."
                     }
                     if (statusText.isNotBlank()) {
                         Text(
@@ -553,7 +562,11 @@ fun ArfinHomeScreen(
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                     Icon(Icons.Default.Favorite, contentDescription = null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    Text("Mood", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(
+                                        if (settings.autoFeelingServiceEnabled) "Feeling • Auto" else "Mood",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
                                 }
                                 Column {
                                     Text(
@@ -572,9 +585,9 @@ fun ArfinHomeScreen(
                                     )
                                 }
                                 Text(
-                                    text = "Tap to change",
+                                    text = if (settings.autoFeelingServiceEnabled) "অটো সার্ভিস চালু" else "Tap to change",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = MayaSkyBlue
+                                    color = if (settings.autoFeelingServiceEnabled) ArfinEmerald else MayaSkyBlue
                                 )
                             }
                         }
@@ -678,6 +691,16 @@ fun ArfinHomeScreen(
                         onDelete = { viewModel.deleteConversation(conv.id) }
                     )
                 }
+            }
+
+            // Google Mobile Ads (AdMob) Banner
+            item {
+                Spacer(modifier = Modifier.height(10.dp))
+                ArfinAdBanner(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 16.dp)
+                )
             }
         }
     }

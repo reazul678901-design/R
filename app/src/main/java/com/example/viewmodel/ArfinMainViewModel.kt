@@ -276,17 +276,20 @@ class ArfinMainViewModel(application: Application) : AndroidViewModel(applicatio
                 }
 
                 // Real-time Emotion / Feeling Update (Maya style: gets angry/hurt if provoked, happy/loving if praised or pacified)
+                runtime.markUserInteraction()
                 val nextEmotion = ArfinEmotionEngine.evaluateUserMessage(
                     userMessage = cleanedPrompt,
                     currentMood = curSettings.emotionMood,
                     currentScore = curSettings.emotionScore
                 )
-                settingsStore.updateSettings {
-                    it.copy(
-                        emotionMood = nextEmotion.mood,
-                        emotionScore = nextEmotion.score,
-                        emotionReason = nextEmotion.reason
-                    )
+                if (curSettings.autoFeelingServiceEnabled) {
+                    settingsStore.updateSettings {
+                        it.copy(
+                            emotionMood = nextEmotion.mood,
+                            emotionScore = nextEmotion.score,
+                            emotionReason = nextEmotion.reason
+                        )
+                    }
                 }
                 val emotionalSettings = curSettings.copy(
                     emotionMood = nextEmotion.mood,
@@ -463,6 +466,13 @@ class ArfinMainViewModel(application: Application) : AndroidViewModel(applicatio
                 _voiceBannerMessage.value = err
             }
         )
+    }
+
+    fun resumeAutoVoice() {
+        viewModelScope.launch {
+            settingsStore.updateSettings { it.copy(autoListening = true) }
+        }
+        ensureHandsFreeActive()
     }
 
     fun stopVoiceInteraction() {
@@ -912,6 +922,19 @@ class ArfinMainViewModel(application: Application) : AndroidViewModel(applicatio
                     emotionScore = profile.score,
                     emotionReason = profile.reason
                 )
+            }
+        }
+    }
+
+    fun setAutoFeelingServiceEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsStore.updateSettings { it.copy(autoFeelingServiceEnabled = enabled) }
+            val app = getApplication<Application>()
+            if (enabled) {
+                runtime.startAutoFeelingLoop()
+                com.example.service.ArfinFeelingService.start(app)
+            } else {
+                com.example.service.ArfinFeelingService.stop(app)
             }
         }
     }

@@ -132,6 +132,12 @@ class MainActivity : ComponentActivity() {
         // STEP 1: Configure Firebase App Check with launch intent before UI or ViewModels
         configureAppCheck(this, intent)
 
+        // Initialize Google Mobile Ads SDK (AdMob)
+        com.example.ads.ArfinAdManager.initialize(this)
+
+        // Auto-start Feeling & Emotion background service
+        com.example.service.ArfinFeelingService.start(this)
+
         enableEdgeToEdge()
 
         setContent {

@@ -47,6 +47,11 @@
         android:theme="@style/Theme.MyApplication"
         android:usesCleartextTraffic="true">
 
+        <!-- Google Mobile Ads (AdMob) Sample Application ID -->
+        <meta-data
+            android:name="com.google.android.gms.ads.APPLICATION_ID"
+            android:value="ca-app-pub-3940256099942544~3347511713" />
+
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -87,6 +92,11 @@
             android:name=".service.ArfinOverlayService"
             android:exported="false"
             android:foregroundServiceType="microphone|dataSync" />
+
+        <!-- Auto Feeling & Emotion Background Service -->
+        <service
+            android:name=".service.ArfinFeelingService"
+            android:exported="false" />
 
         <!-- Authorized Accessibility Control Service -->
         <service
