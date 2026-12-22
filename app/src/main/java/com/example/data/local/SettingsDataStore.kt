@@ -42,9 +42,10 @@ data class ArfinSettings(
     val adsEnabled: Boolean = false,
 
     // B. Voice Settings & Voice Add
-    val voiceEngine: String = "Maya-1 Neural", // Maya-1 Neural, Maya-1 Backend, Added Voice, Device Voice
+    val voiceEngine: String = "Maya-1 Neural", // ElevenLabs, Maya-1 Neural, Maya-1 Backend, Added Voice, Device Voice
     val selectedVoiceName: String = "TURFA Core (Balanced)",
     val geminiVoiceName: String = "Kore",
+    val elevenLabsVoiceId: String = "21m00Tcm4TlvDq8ikWAM",
     val clonedVoiceEnabled: Boolean = false,
     val activeClonedVoiceId: Long = 0L,
     val voiceSpeed: Float = 1.0f,
@@ -150,6 +151,7 @@ class SettingsDataStore(private val context: Context) {
                 voiceEngine = normalizeVoiceEngine(prefs[KEY_VOICE_ENGINE] ?: "Maya-1 Neural"),
                 selectedVoiceName = (prefs[KEY_VOICE_NAME] ?: "TURFA Core (Balanced)").replace("ARFIN", "TURFA"),
                 geminiVoiceName = prefs[KEY_GEMINI_VOICE_NAME] ?: "Kore",
+                elevenLabsVoiceId = prefs[KEY_ELEVENLABS_VOICE_ID] ?: "21m00Tcm4TlvDq8ikWAM",
                 clonedVoiceEnabled = prefs[KEY_CLONED_VOICE_ENABLED] ?: false,
                 activeClonedVoiceId = prefs[KEY_ACTIVE_CLONED_VOICE_ID] ?: 0L,
                 voiceSpeed = prefs[KEY_VOICE_SPEED] ?: 1.0f,
@@ -239,6 +241,7 @@ class SettingsDataStore(private val context: Context) {
                     voiceEngine = normalizeVoiceEngine(prefs[KEY_VOICE_ENGINE] ?: "Maya-1 Neural"),
                     selectedVoiceName = (prefs[KEY_VOICE_NAME] ?: "TURFA Core (Balanced)").replace("ARFIN", "TURFA"),
                     geminiVoiceName = prefs[KEY_GEMINI_VOICE_NAME] ?: "Kore",
+                    elevenLabsVoiceId = prefs[KEY_ELEVENLABS_VOICE_ID] ?: "21m00Tcm4TlvDq8ikWAM",
                     clonedVoiceEnabled = prefs[KEY_CLONED_VOICE_ENABLED] ?: false,
                     activeClonedVoiceId = prefs[KEY_ACTIVE_CLONED_VOICE_ID] ?: 0L,
                     voiceSpeed = prefs[KEY_VOICE_SPEED] ?: 1.0f,
@@ -311,6 +314,7 @@ class SettingsDataStore(private val context: Context) {
                 prefs[KEY_VOICE_ENGINE] = updated.voiceEngine
                 prefs[KEY_VOICE_NAME] = updated.selectedVoiceName
                 prefs[KEY_GEMINI_VOICE_NAME] = updated.geminiVoiceName
+                prefs[KEY_ELEVENLABS_VOICE_ID] = updated.elevenLabsVoiceId
                 prefs[KEY_CLONED_VOICE_ENABLED] = updated.clonedVoiceEnabled
                 prefs[KEY_ACTIVE_CLONED_VOICE_ID] = updated.activeClonedVoiceId
                 prefs[KEY_VOICE_SPEED] = updated.voiceSpeed
@@ -406,6 +410,7 @@ class SettingsDataStore(private val context: Context) {
         private val KEY_VOICE_ENGINE = stringPreferencesKey("voice_engine")
         private val KEY_VOICE_NAME = stringPreferencesKey("voice_name")
         private val KEY_GEMINI_VOICE_NAME = stringPreferencesKey("gemini_voice_name")
+        private val KEY_ELEVENLABS_VOICE_ID = stringPreferencesKey("elevenlabs_voice_id")
         private val KEY_CLONED_VOICE_ENABLED = booleanPreferencesKey("cloned_voice_enabled")
         private val KEY_ACTIVE_CLONED_VOICE_ID = longPreferencesKey("active_cloned_voice_id")
         private val KEY_VOICE_SPEED = floatPreferencesKey("voice_speed")
@@ -497,6 +502,8 @@ fun displayMayaVoiceName(voiceId: String): String = when (voiceId.trim()) {
 }
 
 fun normalizeVoiceEngine(raw: String): String = when {
+    raw.equals("ElevenLabs", ignoreCase = true) ||
+        raw.equals("Eleven Labs", ignoreCase = true) -> "ElevenLabs"
     raw.equals("Maya-1 Backend", ignoreCase = true) -> "Maya-1 Backend"
     raw.equals("Cloned Voice", ignoreCase = true) ||
         raw.equals("Added Voice", ignoreCase = true) -> "Added Voice"

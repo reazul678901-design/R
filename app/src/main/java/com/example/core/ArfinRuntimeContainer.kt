@@ -241,7 +241,9 @@ class ArfinRuntimeContainer private constructor(appContext: Context) {
     fun speakFromRuntime(text: String, onDone: () -> Unit = {}) {
         val cur = latestSettings.value
         val activeClone = activeClonedVoice.value
-        val elevenKey = credentialStore.getSecret(SecureCredentialStore.KEY_ELEVENLABS_API_KEY)
+        val elevenKey = com.example.voice.resolveElevenLabsApiKey(
+            credentialStore.getSecret(SecureCredentialStore.KEY_ELEVENLABS_API_KEY)
+        )
         val geminiKey = credentialStore.getSecret(SecureCredentialStore.KEY_CUSTOM_GEMINI_API_KEY)
         val maya1Key = credentialStore.getSecret(SecureCredentialStore.KEY_MAYA1_API_KEY)
         voiceManager.speak(

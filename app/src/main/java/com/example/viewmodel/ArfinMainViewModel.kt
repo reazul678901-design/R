@@ -129,6 +129,21 @@ class ArfinMainViewModel(application: Application) : AndroidViewModel(applicatio
     private val _voiceCloneStatus = MutableStateFlow<String?>(null)
     val voiceCloneStatus: StateFlow<String?> = _voiceCloneStatus.asStateFlow()
 
+    private val _elevenLabsVoices = MutableStateFlow<List<com.example.voice.ElevenLabsVoiceOption>>(emptyList())
+    val elevenLabsVoices: StateFlow<List<com.example.voice.ElevenLabsVoiceOption>> = _elevenLabsVoices.asStateFlow()
+
+    private val _elevenLabsConnecting = MutableStateFlow(false)
+    val elevenLabsConnecting: StateFlow<Boolean> = _elevenLabsConnecting.asStateFlow()
+
+    private val _elevenLabsStatus = MutableStateFlow(
+        if (com.example.voice.resolveElevenLabsApiKey(credentialStore.getSecret(SecureCredentialStore.KEY_ELEVENLABS_API_KEY)).isNotBlank()) {
+            "ElevenLabs API Key পাওয়া গেছে — কানেক্ট করতে Test চাপুন।"
+        } else {
+            "ElevenLabs API Key সেট করা হয়নি।"
+        }
+    )
+    val elevenLabsStatus: StateFlow<String> = _elevenLabsStatus.asStateFlow()
+
     private val _chatUiState = MutableStateFlow<ChatUiState>(ChatUiState.Idle)
     val chatUiState: StateFlow<ChatUiState> = _chatUiState.asStateFlow()
 
@@ -505,7 +520,9 @@ class ArfinMainViewModel(application: Application) : AndroidViewModel(applicatio
     fun speakText(text: String, onDone: (() -> Unit)? = null) {
         val cur = settings.value
         val activeClone = activeClonedVoice.value
-        val elevenLabsKey = credentialStore.getSecret(SecureCredentialStore.KEY_ELEVENLABS_API_KEY)
+        val elevenLabsKey = com.example.voice.resolveElevenLabsApiKey(
+            credentialStore.getSecret(SecureCredentialStore.KEY_ELEVENLABS_API_KEY)
+        )
         val customGeminiKey = credentialStore.getSecret(SecureCredentialStore.KEY_CUSTOM_GEMINI_API_KEY)
         val maya1Key = credentialStore.getSecret(SecureCredentialStore.KEY_MAYA1_API_KEY)
         voiceManager.speak(
@@ -587,7 +604,10 @@ class ArfinMainViewModel(application: Application) : AndroidViewModel(applicatio
 
     private suspend fun finalizeClonedVoiceFromFile(sampleFile: File, cleanName: String) {
         val analysis = voiceCloneEngine.analyzeAudioSample(sampleFile)
-        val elKey = credentialStore.getSecret(SecureCredentialStore.KEY_ELEVENLABS_API_KEY)
+        val elKey = com.example.voice.resolveElevenLabsCloneApiKey(
+            storedCloneKey = credentialStore.getSecret(SecureCredentialStore.KEY_ELEVENLABS_CLONE_API_KEY),
+            storedPrimaryKey = credentialStore.getSecret(SecureCredentialStore.KEY_ELEVENLABS_API_KEY)
+        )
         var remoteVoiceId = ""
         var engineType = "Local Acoustic Profile"
         var note = "Acoustic profile calibrated (${analysis.estimatedPitchHz.toInt()} Hz -> ${displayMayaVoiceName(analysis.recommendedGeminiVoice)}). Add ElevenLabs API Key for neural timbre cloning."
@@ -671,7 +691,9 @@ class ArfinMainViewModel(application: Application) : AndroidViewModel(applicatio
                 else -> "Hello! I am TURFA, speaking now with your selected voice clone profile."
             }
         }
-        val elKey = credentialStore.getSecret(SecureCredentialStore.KEY_ELEVENLABS_API_KEY)
+        val elKey = com.example.voice.resolveElevenLabsApiKey(
+            credentialStore.getSecret(SecureCredentialStore.KEY_ELEVENLABS_API_KEY)
+        )
         val customGeminiKey = credentialStore.getSecret(SecureCredentialStore.KEY_CUSTOM_GEMINI_API_KEY)
         val forcedSettings = settings.value.copy(clonedVoiceEnabled = true, voiceEngine = "Added Voice")
         voiceManager.speak(
@@ -701,11 +723,80 @@ class ArfinMainViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun saveElevenLabsKey(key: String) {
-        credentialStore.putSecret(SecureCredentialStore.KEY_ELEVENLABS_API_KEY, key.trim())
-        _voiceCloneStatus.value = if (key.isNotBlank()) {
-            "ElevenLabs API Key encrypted in Android Keystore."
+        val clean = key.trim()
+        credentialStore.putSecret(SecureCredentialStore.KEY_ELEVENLABS_API_KEY, clean)
+        val effective = com.example.voice.resolveElevenLabsApiKey(clean)
+        if (effective.isNotBlank()) {
+            viewModelScope.launch {
+                settingsStore.updateSettings { it.copy(voiceEngine = "ElevenLabs", clonedVoiceEnabled = false) }
+            }
+            _voiceCloneStatus.value = "ElevenLabs API Key সেভ হয়েছে এবং সরাসরি চালু করা হয়েছে।"
+            _elevenLabsStatus.value = "API Key সেভ হয়েছে — কানেক্ট টেস্ট করতে পারেন।"
         } else {
-            "ElevenLabs API Key cleared."
+            _voiceCloneStatus.value = "ElevenLabs API Key cleared."
+            _elevenLabsStatus.value = "ElevenLabs API Key সেট করা হয়নি।"
+        }
+    }
+
+    fun saveElevenLabsCloneKey(key: String) {
+        val clean = key.trim()
+        credentialStore.putSecret(SecureCredentialStore.KEY_ELEVENLABS_CLONE_API_KEY, clean)
+        _voiceCloneStatus.value = if (clean.isNotBlank()) {
+            "ElevenLabs Clone API Key এনক্রিপ্ট করে সেভ করা হয়েছে।"
+        } else {
+            "ElevenLabs Clone API Key cleared (primary key fallback active)."
+        }
+    }
+
+    fun connectAndTestElevenLabs(apiKeyInput: String = "") {
+        val cleanInput = apiKeyInput.trim()
+        if (cleanInput.isNotBlank()) {
+            credentialStore.putSecret(SecureCredentialStore.KEY_ELEVENLABS_API_KEY, cleanInput)
+        }
+        val effectiveKey = com.example.voice.resolveElevenLabsApiKey(
+            cleanInput.ifBlank { credentialStore.getSecret(SecureCredentialStore.KEY_ELEVENLABS_API_KEY) }
+        )
+        if (effectiveKey.isBlank()) {
+            _elevenLabsStatus.value = "প্রথমে ElevenLabs API Key দিন (বা AI Studio Secrets প্যানেলে ELEVENLABS_API_KEY যোগ করুন)।"
+            return
+        }
+        viewModelScope.launch {
+            _elevenLabsConnecting.value = true
+            _elevenLabsStatus.value = "ElevenLabs সার্ভারে কানেক্ট করা হচ্ছে..."
+            try {
+                val voices = voiceCloneEngine.verifyAndFetchElevenLabsVoices(effectiveKey)
+                _elevenLabsVoices.value = voices
+                val currentVoiceId = settings.value.elevenLabsVoiceId
+                val chosenVoice = voices.firstOrNull { it.voiceId == currentVoiceId }
+                    ?: voices.firstOrNull()
+                settingsStore.updateSettings {
+                    it.copy(
+                        voiceEngine = "ElevenLabs",
+                        clonedVoiceEnabled = false,
+                        elevenLabsVoiceId = chosenVoice?.voiceId ?: it.elevenLabsVoiceId
+                    )
+                }
+                val chosenLabel = chosenVoice?.name ?: "Default Voice"
+                _elevenLabsStatus.value = "✓ Connected • ${voices.size}টি ভয়েস পাওয়া গেছে ($chosenLabel)"
+                speakText("হ্যালো! আমি এখন সরাসরি ইলেভেনল্যাবসের সাথে যুক্ত হয়ে কথা বলছি।")
+            } catch (e: Exception) {
+                _elevenLabsStatus.value = "সংযোগ ব্যর্থ: ${e.message}"
+            } finally {
+                _elevenLabsConnecting.value = false
+            }
+        }
+    }
+
+    fun selectElevenLabsVoice(voiceId: String, voiceName: String) {
+        viewModelScope.launch {
+            settingsStore.updateSettings {
+                it.copy(
+                    voiceEngine = "ElevenLabs",
+                    clonedVoiceEnabled = false,
+                    elevenLabsVoiceId = voiceId
+                )
+            }
+            _elevenLabsStatus.value = "✓ Selected ElevenLabs Voice: $voiceName"
         }
     }
 

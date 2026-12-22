@@ -361,6 +361,11 @@ class ArfinVoiceManager(
         val normalizedEngine = normalizeVoiceEngine(settings.voiceEngine)
         val useMaya1Backend = normalizedEngine == "Maya-1 Backend" && settings.maya1BackendUrl.isNotBlank()
         val useCloned = (settings.clonedVoiceEnabled || normalizedEngine == "Added Voice") && activeClonedVoice != null
+        val useElevenLabsDirect = elevenLabsApiKey.isNotBlank() && voiceCloneEngine != null && (
+            normalizedEngine == "ElevenLabs" ||
+                (useCloned && !activeClonedVoice?.remoteVoiceId.isNullOrBlank()) ||
+                normalizedEngine == "Maya-1 Neural"
+            )
         val useRealNeuralVoice = normalizedEngine == "Maya-1 Neural" ||
             (normalizedEngine == "Maya-1 Backend" && settings.maya1BackendUrl.isBlank()) ||
             (useCloned && activeClonedVoice?.remoteVoiceId.isNullOrBlank())
@@ -428,19 +433,28 @@ class ArfinVoiceManager(
             return
         }
 
-        if (useCloned && !activeClonedVoice?.remoteVoiceId.isNullOrBlank() &&
-            elevenLabsApiKey.isNotBlank() && voiceCloneEngine != null
-        ) {
+        if (useElevenLabsDirect && voiceCloneEngine != null) {
+            val targetVoiceId = if (useCloned && !activeClonedVoice?.remoteVoiceId.isNullOrBlank()) {
+                activeClonedVoice!!.remoteVoiceId
+            } else {
+                settings.elevenLabsVoiceId.ifBlank { VoiceCloneEngine.DEFAULT_ELEVENLABS_VOICE_ID }
+            }
+            val label = if (useCloned && !activeClonedVoice?.remoteVoiceId.isNullOrBlank()) {
+                "ElevenLabs Clone (${activeClonedVoice!!.name})"
+            } else {
+                "ElevenLabs Multilingual v2"
+            }
             speechJob = scope.launch {
                 try {
                     _voiceState.value = VoiceState.PROCESSING
-                    _activeEngineUsed.value = "Added Voice (${activeClonedVoice!!.name})"
+                    _activeEngineUsed.value = label
                     val outFile = File(context.cacheDir, "el_tts_${System.currentTimeMillis()}.mp3")
                     voiceCloneEngine.synthesizeWithElevenLabs(
                         apiKey = elevenLabsApiKey,
-                        voiceId = activeClonedVoice.remoteVoiceId,
+                        voiceId = targetVoiceId,
                         text = cleanText,
-                        outFile = outFile
+                        outFile = outFile,
+                        speed = settings.voiceSpeed
                     )
                     playAudioFile(outFile, settings, deleteAfterPlay = true, onDone = onDone)
                     return@launch
@@ -448,7 +462,7 @@ class ArfinVoiceManager(
                     throw e
                 } catch (e: Exception) {
                     Log.w(TAG, "ElevenLabs TTS failed, falling back: ${e.message}")
-                    _lastError.value = "Cloned Voice cloud fallback: ${e.message}"
+                    _lastError.value = "ElevenLabs ভয়েস এরর: ${e.message}"
                 }
                 speakViaGeminiOrSystemTts(
                     cleanText = cleanText,

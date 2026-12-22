@@ -55,7 +55,7 @@ fun ArfinVoiceCloneScreen(
     var voiceName by remember { mutableStateOf("My Custom Voice") }
     var testPhrase by remember { mutableStateOf("") }
     var elevenLabsKey by remember {
-        mutableStateOf(mainViewModel.credentialStore.getSecret(SecureCredentialStore.KEY_ELEVENLABS_API_KEY))
+        mutableStateOf(mainViewModel.credentialStore.getSecret(SecureCredentialStore.KEY_ELEVENLABS_CLONE_API_KEY))
     }
     var micNotice by remember { mutableStateOf<String?>(null) }
 
@@ -273,18 +273,18 @@ fun ArfinVoiceCloneScreen(
                         OutlinedTextField(
                             value = elevenLabsKey,
                             onValueChange = { elevenLabsKey = it },
-                            label = { Text("ElevenLabs API Key (xi-api-key)") },
+                            label = { Text("ElevenLabs Clone API Key (ELEVENLABS_CLONE_API_KEY)") },
                             visualTransformation = PasswordVisualTransformation(),
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth().testTag("voice_clone_elevenlabs_key_input")
                         )
                         OutlinedButton(
-                            onClick = { mainViewModel.saveElevenLabsKey(elevenLabsKey) },
+                            onClick = { mainViewModel.saveElevenLabsCloneKey(elevenLabsKey) },
                             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("voice_clone_save_key_button")
                         ) {
                             Icon(Icons.Default.Lock, contentDescription = null)
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Encrypt & Save ElevenLabs Key")
+                            Text("Encrypt & Save Clone Key")
                         }
                     }
                 }

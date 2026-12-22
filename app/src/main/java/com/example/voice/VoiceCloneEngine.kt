@@ -32,6 +32,27 @@ import kotlin.math.sqrt
 
 private const val TAG = "VoiceCloneEngine"
 
+data class ElevenLabsVoiceOption(
+    val voiceId: String,
+    val name: String,
+    val category: String = ""
+)
+
+fun resolveElevenLabsApiKey(storedKey: String): String {
+    val cleanStored = storedKey.trim()
+    if (cleanStored.isNotBlank()) return cleanStored
+    val envKey = com.example.BuildConfig.ELEVENLABS_API_KEY.trim()
+    return if (envKey.isNotBlank() && envKey != "ELEVENLABS_API_KEY_DEFAULT_VALUE") envKey else ""
+}
+
+fun resolveElevenLabsCloneApiKey(storedCloneKey: String, storedPrimaryKey: String): String {
+    val cleanClone = storedCloneKey.trim()
+    if (cleanClone.isNotBlank()) return cleanClone
+    val envClone = com.example.BuildConfig.ELEVENLABS_CLONE_API_KEY.trim()
+    if (envClone.isNotBlank() && envClone != "ELEVENLABS_CLONE_API_KEY_DEFAULT_VALUE") return envClone
+    return resolveElevenLabsApiKey(storedPrimaryKey)
+}
+
 data class VoiceAcousticAnalysis(
     val durationSec: Float,
     val estimatedPitchHz: Float,
@@ -376,23 +397,61 @@ class VoiceCloneEngine(private val context: Context) {
         }
     }
 
+    suspend fun verifyAndFetchElevenLabsVoices(
+        apiKey: String
+    ): List<ElevenLabsVoiceOption> = withContext(Dispatchers.IO) {
+        val cleanKey = apiKey.trim()
+        require(cleanKey.isNotBlank()) { "ElevenLabs API Key প্রয়োজন।" }
+        val req = Request.Builder()
+            .url("https://api.elevenlabs.io/v1/voices")
+            .header("xi-api-key", cleanKey)
+            .header("Accept", "application/json")
+            .get()
+            .build()
+
+        client.newCall(req).execute().use { resp ->
+            val raw = resp.body?.string().orEmpty()
+            if (!resp.isSuccessful) {
+                throw IllegalStateException("ElevenLabs সংযোগ ব্যর্থ (HTTP ${resp.code}): ${raw.take(200)}")
+            }
+            val arr = JSONObject(raw).optJSONArray("voices")
+            val result = mutableListOf<ElevenLabsVoiceOption>()
+            if (arr != null) {
+                for (i in 0 until arr.length()) {
+                    val item = arr.optJSONObject(i) ?: continue
+                    val id = item.optString("voice_id").trim()
+                    val name = item.optString("name").trim()
+                    val category = item.optString("category").trim()
+                    if (id.isNotBlank() && name.isNotBlank()) {
+                        result.add(ElevenLabsVoiceOption(voiceId = id, name = name, category = category))
+                    }
+                }
+            }
+            result
+        }
+    }
+
     suspend fun synthesizeWithElevenLabs(
         apiKey: String,
         voiceId: String,
         text: String,
-        outFile: File
+        outFile: File,
+        speed: Float = 1.0f
     ): File = withContext(Dispatchers.IO) {
         val cleanKey = apiKey.trim()
+        val resolvedVoiceId = voiceId.trim().ifBlank { DEFAULT_ELEVENLABS_VOICE_ID }
+        require(cleanKey.isNotBlank()) { "ElevenLabs API Key প্রয়োজন।" }
         val json = JSONObject().apply {
             put("text", text.take(2500))
             put("model_id", "eleven_multilingual_v2")
             put("voice_settings", JSONObject().apply {
                 put("stability", 0.45)
-                put("similarity_boost", 0.86)
+                put("similarity_boost", 0.85)
+                put("speed", speed.toDouble().coerceIn(0.7, 1.2))
             })
         }
         val req = Request.Builder()
-            .url("https://api.elevenlabs.io/v1/text-to-speech/$voiceId")
+            .url("https://api.elevenlabs.io/v1/text-to-speech/$resolvedVoiceId?output_format=mp3_44100_128")
             .header("xi-api-key", cleanKey)
             .header("Accept", "audio/mpeg")
             .post(json.toString().toRequestBody("application/json".toMediaType()))
@@ -407,5 +466,9 @@ class VoiceCloneEngine(private val context: Context) {
             FileOutputStream(outFile).use { it.write(bytes) }
             outFile
         }
+    }
+
+    companion object {
+        const val DEFAULT_ELEVENLABS_VOICE_ID = "21m00Tcm4TlvDq8ikWAM"
     }
 }

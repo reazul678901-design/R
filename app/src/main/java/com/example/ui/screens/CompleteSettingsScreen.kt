@@ -71,6 +71,9 @@ fun CompleteSettingsScreen(
     val isVoiceBgRunning by mainViewModel.isVoiceServiceRunning.collectAsStateWithLifecycle()
     val maya1Status by mainViewModel.maya1Status.collectAsStateWithLifecycle()
     val activeSpeechEngine by mainViewModel.activeSpeechEngineLabel.collectAsStateWithLifecycle()
+    val elevenLabsVoices by mainViewModel.elevenLabsVoices.collectAsStateWithLifecycle()
+    val elevenLabsConnecting by mainViewModel.elevenLabsConnecting.collectAsStateWithLifecycle()
+    val elevenLabsStatus by mainViewModel.elevenLabsStatus.collectAsStateWithLifecycle()
     var maya1UrlInput by remember(settings.maya1BackendUrl) { mutableStateOf(settings.maya1BackendUrl) }
     var maya1ApiKeyInput by remember { mutableStateOf(workspaceViewModel.credentialStore.getSecret(SecureCredentialStore.KEY_MAYA1_API_KEY)) }
 
@@ -85,6 +88,7 @@ fun CompleteSettingsScreen(
     var pcToken by remember { mutableStateOf(workspaceViewModel.credentialStore.getSecret(SecureCredentialStore.KEY_CUSTOM_BRIDGE_TOKEN)) }
     var smartToken by remember { mutableStateOf(workspaceViewModel.credentialStore.getSecret(SecureCredentialStore.KEY_SMART_HOME_TOKEN)) }
     var elevenLabsKey by remember { mutableStateOf(workspaceViewModel.credentialStore.getSecret(SecureCredentialStore.KEY_ELEVENLABS_API_KEY)) }
+    var elevenLabsCloneKey by remember { mutableStateOf(workspaceViewModel.credentialStore.getSecret(SecureCredentialStore.KEY_ELEVENLABS_CLONE_API_KEY)) }
     var customGeminiKey by remember { mutableStateOf(workspaceViewModel.credentialStore.getSecret(SecureCredentialStore.KEY_CUSTOM_GEMINI_API_KEY)) }
     var cloneVoiceName by remember { mutableStateOf("My Cloned Voice") }
     var guardianPin by remember { mutableStateOf("") }
@@ -294,10 +298,88 @@ fun CompleteSettingsScreen(
                     }
                     SettingsChoiceRow(
                         "Speech Engine",
-                        listOf("Maya-1 Neural", "Maya-1 Backend", "Added Voice", "Device Voice"),
+                        listOf("ElevenLabs", "Maya-1 Neural", "Maya-1 Backend", "Added Voice", "Device Voice"),
                         normalizeVoiceEngine(settings.voiceEngine)
                     ) { v ->
                         save { it.copy(voiceEngine = v, clonedVoiceEnabled = v == "Added Voice") }
+                    }
+
+                    // Direct ElevenLabs Voice Connection Card
+                    val elHasKey = com.example.voice.resolveElevenLabsApiKey(elevenLabsKey).isNotBlank()
+                    val elTint = when {
+                        elevenLabsStatus.startsWith("✓") -> com.example.ui.theme.ArfinEmerald
+                        elevenLabsStatus.startsWith("সংযোগ ব্যর্থ") -> MaterialTheme.colorScheme.error
+                        elHasKey -> MaterialTheme.colorScheme.primary
+                        else -> MaterialTheme.colorScheme.outline
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                        border = BorderStroke(1.dp, elTint.copy(alpha = 0.45f)),
+                        modifier = Modifier.fillMaxWidth().testTag("settings_elevenlabs_direct_card")
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Icon(Icons.Default.RecordVoiceOver, contentDescription = null, tint = elTint, modifier = Modifier.size(18.dp))
+                                Text("ElevenLabs Direct Voice (Multilingual v2)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                            }
+                            Text(elevenLabsStatus, style = MaterialTheme.typography.labelMedium, color = elTint, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                "AI Studio Secrets প্যানেলে ELEVENLABS_API_KEY যোগ করুন অথবা নিচে আপনার xi-api-key বসিয়ে Connect চাপুন।",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            OutlinedTextField(
+                                value = elevenLabsKey,
+                                onValueChange = { elevenLabsKey = it },
+                                label = { Text("ElevenLabs API Key (xi-api-key)") },
+                                visualTransformation = PasswordVisualTransformation(),
+                                trailingIcon = {
+                                    IconButton(onClick = {
+                                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                        val clip = cm?.primaryClip?.getItemAt(0)?.text?.toString()?.trim().orEmpty()
+                                        if (clip.isNotBlank()) elevenLabsKey = clip
+                                    }) {
+                                        Icon(Icons.Default.ContentPaste, contentDescription = "Paste ElevenLabs Key")
+                                    }
+                                },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth().testTag("settings_elevenlabs_direct_input")
+                            )
+                            if (elevenLabsConnecting) {
+                                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                Button(
+                                    onClick = { mainViewModel.connectAndTestElevenLabs(elevenLabsKey) },
+                                    enabled = !elevenLabsConnecting,
+                                    modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("settings_elevenlabs_connect_button")
+                                ) {
+                                    Text(if (elevenLabsConnecting) "Connecting..." else "Connect & Test")
+                                }
+                                OutlinedButton(
+                                    onClick = {
+                                        mainViewModel.saveElevenLabsKey(elevenLabsKey)
+                                        statusNotice = "ElevenLabs সেভ ও চালু করা হয়েছে।"
+                                    },
+                                    modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("settings_elevenlabs_save_button")
+                                ) {
+                                    Text("Save Key")
+                                }
+                            }
+                            if (elevenLabsVoices.isNotEmpty()) {
+                                Text("Your ElevenLabs Voices", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    items(elevenLabsVoices, key = { it.voiceId }) { voiceOpt ->
+                                        FilterChip(
+                                            selected = settings.elevenLabsVoiceId == voiceOpt.voiceId,
+                                            onClick = { mainViewModel.selectElevenLabsVoice(voiceOpt.voiceId, voiceOpt.name) },
+                                            label = { Text(voiceOpt.name) }
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
 
                     // Honest Maya-1 External Backend Card
@@ -473,19 +555,19 @@ fun CompleteSettingsScreen(
                         LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                     }
                     OutlinedTextField(
-                        value = elevenLabsKey,
-                        onValueChange = { elevenLabsKey = it },
-                        label = { Text("ElevenLabs API Key (Optional for Full Neural Clone)") },
+                        value = elevenLabsCloneKey,
+                        onValueChange = { elevenLabsCloneKey = it },
+                        label = { Text("ElevenLabs Clone API Key (ELEVENLABS_CLONE_API_KEY)") },
                         visualTransformation = PasswordVisualTransformation(),
                         trailingIcon = {
                             IconButton(onClick = {
                                 val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                                 val clip = cm?.primaryClip?.getItemAt(0)?.text?.toString()?.trim().orEmpty()
                                 if (clip.isNotBlank()) {
-                                    elevenLabsKey = clip
+                                    elevenLabsCloneKey = clip
                                 }
                             }) {
-                                Icon(Icons.Default.ContentPaste, contentDescription = "Paste ElevenLabs Key")
+                                Icon(Icons.Default.ContentPaste, contentDescription = "Paste ElevenLabs Clone Key")
                             }
                         },
                         singleLine = true,
@@ -493,10 +575,10 @@ fun CompleteSettingsScreen(
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                         OutlinedButton(
-                            onClick = { mainViewModel.saveElevenLabsKey(elevenLabsKey) },
+                            onClick = { mainViewModel.saveElevenLabsCloneKey(elevenLabsCloneKey) },
                             modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("settings_clone_save_key_button")
                         ) {
-                            Text("Save Key")
+                            Text("Save Clone Key")
                         }
                         Button(
                             onClick = { onNavigate("voice_clone") },
