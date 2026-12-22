@@ -167,6 +167,45 @@ class PhoneControlEngine(private val context: Context) {
 
     fun openNotificationListenerSettings() = openAndroidSettings("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")
 
+    fun openAppDetailsSettings() {
+        val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+            data = Uri.parse("package:${context.packageName}")
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching { context.startActivity(intent) }.onFailure {
+            openAndroidSettings(Settings.ACTION_SETTINGS)
+        }
+    }
+
+    fun openDialer() {
+        val intent = Intent(Intent.ACTION_DIAL).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        runCatching { context.startActivity(intent) }
+    }
+
+    fun openWhatsAppApp(): Boolean {
+        val launch = context.packageManager.getLaunchIntentForPackage("com.whatsapp")
+            ?: context.packageManager.getLaunchIntentForPackage("com.whatsapp.w4b")
+        return if (launch != null) {
+            launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            runCatching { context.startActivity(launch); true }.getOrDefault(false)
+        } else {
+            openWhatsAppMessage("", "")
+        }
+    }
+
+    fun openYouTubeApp() {
+        val launch = context.packageManager.getLaunchIntentForPackage("com.google.android.youtube")
+        if (launch != null) {
+            launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            runCatching { context.startActivity(launch) }
+        } else {
+            val web = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com")).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            runCatching { context.startActivity(web) }
+        }
+    }
+
     fun openLiveWallpaperPicker() {
         val intent = Intent(WallpaperManager.ACTION_CHANGE_LIVE_WALLPAPER).apply {
             putExtra(

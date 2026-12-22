@@ -61,12 +61,19 @@ import com.example.service.ArfinAccessibilityService
 import com.example.ui.components.ArfinAdBanner
 import com.example.service.ArfinOverlayService
 import com.example.ui.components.ArfinAnimatedOrb
+import com.example.ui.components.MayaEnergyOrb
 import com.example.ui.components.NeumorphicCircleButton
 import com.example.ui.components.NeumorphicSurface
 import com.example.ui.components.VoiceWaveformBars
 import com.example.ui.theme.ArfinAmber
 import com.example.ui.theme.ArfinEmerald
 import com.example.ui.theme.MayaBannerBg
+import com.example.ui.theme.MayaCardBorderBlue
+import com.example.ui.theme.MayaCardDarkNavy
+import com.example.ui.theme.MayaDeepBlack
+import com.example.ui.theme.MayaDeepNavy
+import com.example.ui.theme.MayaElectricCyan
+import com.example.ui.theme.MayaGlowBlue
 import com.example.ui.theme.MayaIceBottom
 import com.example.ui.theme.MayaIceMid
 import com.example.ui.theme.MayaIceTop
@@ -75,6 +82,7 @@ import com.example.ui.theme.MayaPinkDot
 import com.example.ui.theme.MayaRecessedBg
 import com.example.ui.theme.MayaShadowDark
 import com.example.ui.theme.MayaSkyBlue
+import com.example.ui.theme.MayaSoftStar
 import com.example.viewmodel.ArfinMainViewModel
 import com.example.viewmodel.ChatUiState
 import com.example.voice.VoiceState
@@ -82,6 +90,7 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.launch
 
 data class QuickModuleShortcut(
     val route: String,
@@ -99,8 +108,7 @@ val arfinModules = listOf(
     QuickModuleShortcut("games", "Games", "2048, TTT & RPG", Icons.Default.SportsEsports),
     QuickModuleShortcut("music", "Gaane & Focus", "Ambient & Lyrics", Icons.Default.MusicNote),
     QuickModuleShortcut("journal", "Journal", "Mood & Diary AI", Icons.Default.EditNote),
-    QuickModuleShortcut("voice", "Voice Live", "Two-way speech", Icons.Default.GraphicEq),
-    QuickModuleShortcut("voice_clone", "Voice Add", "ভয়েস স্টুডিও", Icons.Default.RecordVoiceOver),
+    QuickModuleShortcut("voice_clone", "Voice Add", "Voice Studio", Icons.Default.RecordVoiceOver),
     QuickModuleShortcut("chat", "AI Chat", "Multilingual brain", Icons.AutoMirrored.Filled.Chat),
     QuickModuleShortcut("vision", "AI Vision", "Camera & Screen", Icons.Default.Visibility),
     QuickModuleShortcut("research", "Research", "Web & citations", Icons.Default.Public),
@@ -194,7 +202,8 @@ fun ArfinHomeScreen(
 
     val batteryPct = remember { readBatteryPercent(context) }
     val onlineNow = remember { isDeviceOnline(context) }
-    val isLightMode = settings.themeMode != "Dark"
+    val isLightMode = settings.themeMode == "Light" ||
+        (settings.themeMode == "System" && !androidx.compose.foundation.isSystemInDarkTheme())
     val todayDay = remember { SimpleDateFormat("d", Locale.getDefault()).format(Date()) }
     val todayLabel = remember { SimpleDateFormat("EEE, MMM", Locale.getDefault()).format(Date()) }
 
@@ -289,24 +298,29 @@ fun ArfinHomeScreen(
                         )
                     }
 
-                    Box {
-                        NeumorphicCircleButton(
-                            onClick = { showAlertsDialog = true },
-                            modifier = Modifier.testTag("home_settings_button")
-                        ) {
-                            Icon(
-                                Icons.Default.NotificationsNone,
-                                contentDescription = "System Status & Alerts",
-                                tint = MaterialTheme.colorScheme.onBackground
-                            )
-                        }
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .offset(x = (-2).dp, y = 2.dp)
-                                .size(10.dp)
-                                .clip(CircleShape)
-                                .background(MayaPinkDot)
+                    val themeIcon = when (settings.themeMode) {
+                        "Black" -> Icons.Default.Contrast
+                        "Dark" -> Icons.Default.DarkMode
+                        else -> Icons.Default.WbSunny
+                    }
+                    val scope = rememberCoroutineScope()
+                    NeumorphicCircleButton(
+                        onClick = {
+                            val nextMode = when (settings.themeMode) {
+                                "Light" -> "Dark"
+                                "Dark" -> "Black"
+                                else -> "Light"
+                            }
+                            scope.launch {
+                                viewModel.settingsStore.updateSettings { it.copy(themeMode = nextMode) }
+                            }
+                        },
+                        modifier = Modifier.testTag("home_theme_toggle_button")
+                    ) {
+                        Icon(
+                            themeIcon,
+                            contentDescription = "Switch Theme (${settings.themeMode})",
+                            tint = if (settings.themeMode == "Light") ArfinAmber else MaterialTheme.colorScheme.primary
                         )
                     }
                 }
@@ -321,12 +335,12 @@ fun ArfinHomeScreen(
                 ) {
                     Column {
                         Text(
-                            text = dynamicGreeting(settings.appLanguage == "Bengali"),
+                            text = dynamicGreeting(isBengali = false),
                             style = MaterialTheme.typography.titleLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Text(
-                            text = if (settings.appLanguage == "Bengali") "বন্ধু" else "Friend",
+                            text = "Friend",
                             style = MaterialTheme.typography.displaySmall.copy(fontSize = 32.sp, fontWeight = FontWeight.ExtraBold),
                             color = MaterialTheme.colorScheme.onBackground
                         )
@@ -352,10 +366,13 @@ fun ArfinHomeScreen(
                 }
             }
 
-            // 4. Centerpiece Golden Neural Constellation Orb
+            // 4. Centerpiece Clean Animated Orb (Previous Home Screen Look)
             item {
                 Column(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 4.dp)
+                        .testTag("home_energy_orb_stage"),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     ArfinAnimatedOrb(
@@ -363,74 +380,53 @@ fun ArfinHomeScreen(
                         rmsLevel = rmsLevel,
                         avatarStyle = settings.avatarStyle,
                         animationsEnabled = settings.orbAnimationsEnabled,
-                        size = 228.dp,
+                        size = 224.dp,
                         onClick = triggerMic
                     )
 
-                    Spacer(modifier = Modifier.height(6.dp))
                     if (voiceState == VoiceState.LISTENING || voiceState == VoiceState.SPEAKING) {
                         VoiceWaveformBars(voiceState = voiceState, rmsLevel = rmsLevel)
                     }
                     val statusText = when {
-                        isFallbackRecording -> "শুনছি... কথা বললে অটো পাঠাবে"
-                        voiceState == VoiceState.LISTENING -> "অটো শুনছি... ক্লিক ছাড়াই সরাসরি কথা বলো"
-                        voiceState == VoiceState.PROCESSING -> "${settings.assistantName} কাজ করছে ও উত্তর তৈরি করছে..."
-                        voiceState == VoiceState.SPEAKING -> "কথা বলছি... শেষ হলে আবার শুনবো"
-                        voiceState == VoiceState.SLEEPING -> "ঘুমাচ্ছি • জাগাতে বলো \"${settings.wakeWord}\""
+                        isFallbackRecording -> "Listening... speak anytime"
+                        voiceState == VoiceState.LISTENING -> "Listening... speak now"
+                        voiceState == VoiceState.PROCESSING -> "${settings.assistantName} is thinking..."
+                        voiceState == VoiceState.SPEAKING -> "Speaking..."
+                        voiceState == VoiceState.SLEEPING -> "Sleeping • Say \"${settings.wakeWord}\""
                         micRationale != null -> micRationale!!
-                        !micGranted -> "অটো কথা বলার জন্য Microphone Allow করো"
-                        handsFreeActive -> "কথা বলো জান, আমি শুনছি..."
-                        else -> voiceBanner ?: "কথা বলো, আরফিন শুনছে..."
+                        !micGranted -> "Allow Microphone to talk"
+                        !settings.voiceOutputEnabled -> "Voice output is OFF"
+                        handsFreeActive -> "Listening, talk anytime"
+                        else -> voiceBanner ?: "Ready to talk with you."
                     }
-                    if (statusText.isNotBlank()) {
-                        Text(
-                            text = statusText,
-                            style = MaterialTheme.typography.labelMedium,
-                            textAlign = TextAlign.Center,
-                            color = if (micRationale != null || voiceBanner?.contains("এরর") == true || voiceBanner?.contains("পাওয়া যায়নি") == true) {
-                                MaterialTheme.colorScheme.error
-                            } else MayaSkyBlue
-                        )
-                    }
+                    Text(
+                        text = statusText,
+                        style = MaterialTheme.typography.labelMedium,
+                        textAlign = TextAlign.Center,
+                        color = if (micRationale != null || voiceBanner?.contains("এরর") == true) {
+                            Color(0xFFD93025)
+                        } else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 6.dp, bottom = 8.dp)
+                    )
 
-                    Spacer(modifier = Modifier.height(8.dp))
                     LazyRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         contentPadding = PaddingValues(horizontal = 4.dp)
                     ) {
                         item {
                             FilterChip(
-                                selected = overlayGranted && settings.overlayOnExitEnabled,
-                                onClick = {
-                                    if (!overlayGranted) {
-                                        viewModel.phoneControl.openOverlayPermissionSettings()
-                                    } else {
-                                        ArfinOverlayService.show(context)
-                                    }
-                                },
+                                selected = settings.voiceOutputEnabled,
+                                onClick = { viewModel.setVoiceOutputEnabled(!settings.voiceOutputEnabled) },
                                 leadingIcon = {
-                                    Icon(Icons.Default.Layers, contentDescription = null, modifier = Modifier.size(16.dp))
-                                },
-                                label = {
-                                    Text(
-                                        if (!overlayGranted) "ওভারলে Allow করো"
-                                        else "ভাসমান ওভারলে চালু"
+                                    Icon(
+                                        if (settings.voiceOutputEnabled) Icons.Default.VolumeUp else Icons.Default.VolumeOff,
+                                        contentDescription = "Toggle voice output",
+                                        modifier = Modifier.size(16.dp)
                                     )
                                 },
-                                modifier = Modifier.testTag("home_overlay_chip")
+                                label = { Text(if (settings.voiceOutputEnabled) "Voice ON" else "Voice OFF") },
+                                modifier = Modifier.testTag("home_voice_toggle_chip")
                             )
-                        }
-                        if (!accConnected) {
-                            item {
-                                AssistChip(
-                                    onClick = { viewModel.phoneControl.openAccessibilitySettings() },
-                                    leadingIcon = {
-                                        Icon(Icons.Default.AccessibilityNew, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    },
-                                    label = { Text("স্ক্রিন কন্ট্রোল Allow") },
-                                    modifier = Modifier.testTag("home_accessibility_chip")
-                                )
-                            }
                         }
                     }
                 }
@@ -563,21 +559,21 @@ fun ArfinHomeScreen(
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                     Icon(Icons.Default.Favorite, contentDescription = null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                                     Text(
-                                        if (settings.autoFeelingServiceEnabled) "Feeling • Auto" else "Mood",
+                                        "Mood",
                                         style = MaterialTheme.typography.labelMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
                                 Column {
                                     Text(
-                                        text = "${liveEmotion.emoji} ${liveEmotion.bengaliLabel}",
+                                        text = "${liveEmotion.emoji} ${liveEmotion.mood}",
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.Bold,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
-                                        text = "${liveEmotion.mood} (${liveEmotion.score})",
+                                        text = "Score: ${liveEmotion.score}",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1,
@@ -585,9 +581,9 @@ fun ArfinHomeScreen(
                                     )
                                 }
                                 Text(
-                                    text = if (settings.autoFeelingServiceEnabled) "অটো সার্ভিস চালু" else "Tap to change",
+                                    text = "Tap to change",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = if (settings.autoFeelingServiceEnabled) ArfinEmerald else MayaSkyBlue
+                                    color = MayaSkyBlue
                                 )
                             }
                         }
@@ -622,11 +618,7 @@ fun ArfinHomeScreen(
                         ) {
                             if (quickPrompt.isEmpty()) {
                                 Text(
-                                    text = if (settings.appLanguage == "Bengali") {
-                                        "আরফিনকে যা খুশি বলো..."
-                                    } else {
-                                        "Ask ${settings.assistantName} anything..."
-                                    },
+                                    text = "Ask ${settings.assistantName} anything...",
                                     style = MaterialTheme.typography.bodyLarge,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -662,46 +654,7 @@ fun ArfinHomeScreen(
                 }
             }
 
-            if (conversations.isNotEmpty()) {
-                item {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("Recent Chats", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        TextButton(
-                            onClick = {
-                                viewModel.startNewConversation()
-                                onNavigate("chat")
-                            },
-                            modifier = Modifier.testTag("home_new_chat_button")
-                        ) {
-                            Text("+ New Chat", color = MayaSkyBlue)
-                        }
-                    }
-                }
-                items(conversations.take(3), key = { it.id }) { conv ->
-                    ConversationSummaryCard(
-                        conversation = conv,
-                        onOpen = {
-                            viewModel.selectConversation(conv.id)
-                            onNavigate("chat")
-                        },
-                        onDelete = { viewModel.deleteConversation(conv.id) }
-                    )
-                }
-            }
-
-            // Google Mobile Ads (AdMob) Banner
-            item {
-                Spacer(modifier = Modifier.height(10.dp))
-                ArfinAdBanner(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 16.dp)
-                )
-            }
+            // Ads & Recent Chats removed per user request for a cleaner Home screen
         }
     }
 
@@ -908,7 +861,7 @@ fun ArfinChatScreen(
                 ) {
                     Text(
                         text = when (voiceState) {
-                            VoiceState.SPEAKING -> "🔊 আরফিন কথা বলছে... (থামাতে চাপো)"
+                            VoiceState.SPEAKING -> "🔊 তুরফা কথা বলছে... (থামাতে চাপো)"
                             VoiceState.PROCESSING -> "🎙️ ভয়েস প্রস্তুত হচ্ছে..."
                             VoiceState.LISTENING -> "🎤 শুনছি... বাংলায় বলো"
                             else -> voiceBanner.orEmpty()
@@ -959,7 +912,7 @@ fun ArfinChatScreen(
                                 style = MaterialTheme.typography.bodyMedium
                             )
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                AssistChip(onClick = { viewModel.sendChatMessage("কেমন আছো আরফিন? তুমি কী কী করতে পারো বলো।") }, label = { Text("কেমন আছো?") })
+                                AssistChip(onClick = { viewModel.sendChatMessage("কেমন আছো তুরফা? তুমি কী কী করতে পারো বলো।") }, label = { Text("কেমন আছো?") })
                                 AssistChip(onClick = { viewModel.sendChatMessage("আমার সাথে একটু মজা করে বাংলায় কথা বলো।") }, label = { Text("কথা বলো") })
                             }
                         }
@@ -1319,9 +1272,9 @@ fun ArfinVoiceScreen(
                         isFallbackRecording -> "ভয়েস রেকর্ড হচ্ছে... পাঠাতে Stop চাপো"
                         voiceState == VoiceState.LISTENING -> "শুনছি... বাংলায় বা ইংরেজিতে কথা বলো"
                         voiceState == VoiceState.PROCESSING -> "বুঝছি ও ফিলিংসসহ উত্তর তৈরি করছি..."
-                        voiceState == VoiceState.SPEAKING -> "আরফিন কথা বলছে... থামাতে Orb চাপো"
+                        voiceState == VoiceState.SPEAKING -> "তুরফা কথা বলছে... থামাতে Orb চাপো"
                         voiceState == VoiceState.SLEEPING -> "ঘুমাচ্ছি • জাগাতে বলো \"${settings.wakeWord}\""
-                        else -> voiceBanner ?: "মাইক চাপো অথবা নিচে লিখে দাও — আরফিন মুখে উত্তর দেবে!"
+                        else -> voiceBanner ?: "মাইক চাপো অথবা নিচে লিখে দাও — তুরফা মুখে উত্তর দেবে!"
                     },
                     style = MaterialTheme.typography.titleMedium,
                     textAlign = TextAlign.Center
@@ -1457,3 +1410,43 @@ fun ArfinVoiceScreen(
         }
     }
 }
+
+@Composable
+private fun FloatingOrbShortcut(
+    icon: ImageVector,
+    label: String,
+    tint: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(18.dp),
+        color = MayaCardDarkNavy.copy(alpha = 0.88f),
+        border = BorderStroke(1.dp, MayaCardBorderBlue.copy(alpha = 0.85f)),
+        modifier = modifier
+            .widthIn(min = 74.dp)
+            .heightIn(min = 54.dp)
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = tint,
+                modifier = Modifier.size(20.dp)
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MayaSoftStar,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1
+            )
+        }
+    }
+}
+

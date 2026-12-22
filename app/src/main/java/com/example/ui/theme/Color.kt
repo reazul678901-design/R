@@ -44,3 +44,14 @@ val TextPrimaryDark = Color(0xFFF1F5F9)
 val TextSecondaryDark = Color(0xFF94A3B8)
 val TextPrimaryLight = MayaNavyText
 val TextSecondaryLight = MayaSlateText
+
+// Deep Navy & Electric Blue Futuristic Palette (Maya-inspired startup, orb & permissions)
+val MayaDeepBlack = Color(0xFF020612)
+val MayaDeepNavy = Color(0xFF050E24)
+val MayaMidNavy = Color(0xFF0A1B42)
+val MayaGlowBlue = Color(0xFF2196FF)
+val MayaElectricCyan = Color(0xFF42DCFF)
+val MayaSoftStar = Color(0xFFC8E4FF)
+val MayaCardDarkNavy = Color(0xFF0D1B38)
+val MayaCardBorderBlue = Color(0xFF1E437A)
+

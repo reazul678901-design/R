@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "ARFIN AI"
+rootProject.name = "TURFA AI"
 
 include(":app")

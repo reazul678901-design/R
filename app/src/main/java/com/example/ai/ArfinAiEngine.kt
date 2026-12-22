@@ -3,6 +3,8 @@ package com.example.ai
 import android.graphics.Bitmap
 import android.util.Base64
 import android.util.Log
+import com.example.core.ApiSlotConfig
+import com.example.core.ApiSlotType
 import com.example.data.local.ArfinSettings
 import com.example.data.local.MemoryFactEntity
 import com.example.data.local.MessageEntity
@@ -278,6 +280,16 @@ class ArfinAiEngine {
             .build()
     }
 
+    private val ttsRestClient by lazy {
+        OkHttpClient.Builder()
+            .connectionPool(okhttp3.ConnectionPool(4, 5, TimeUnit.MINUTES))
+            .connectTimeout(4, TimeUnit.SECONDS)
+            .readTimeout(7, TimeUnit.SECONDS)
+            .writeTimeout(5, TimeUnit.SECONDS)
+            .retryOnConnectionFailure(true)
+            .build()
+    }
+
     private val fallbackImageModel: GenerativeModel by lazy {
         Firebase.ai.generativeModel(
             modelName = "gemini-nano-banana-2.1",
@@ -372,12 +384,45 @@ class ArfinAiEngine {
         settings: ArfinSettings,
         memories: List<MemoryFactEntity>,
         extraContext: String = "",
-        customApiKey: String = ""
+        customApiKey: String = "",
+        activeApiSlot: ApiSlotConfig? = null
     ): Flow<String> = channelFlow {
         val primaryName = settings.selectedModel.ifBlank { "gemini-4-hydrogen" }
+
+        // 1. If user explicitly selected a custom API slot (Slot 1/2/3), route straight through it
+        if (activeApiSlot != null && activeApiSlot.isConfigured()) {
+            val slotReply = when (activeApiSlot.type) {
+                ApiSlotType.GEMINI_KEY -> callCustomGeminiRestChat(
+                    apiKey = activeApiSlot.apiKey,
+                    userMessage = userMessage,
+                    history = history,
+                    settings = settings,
+                    memories = memories,
+                    extraContext = extraContext
+                )
+                ApiSlotType.OPENAI_COMPAT, ApiSlotType.GROK_API -> callOpenAiCompatibleChat(
+                    slot = activeApiSlot,
+                    userMessage = userMessage,
+                    history = history,
+                    settings = settings,
+                    memories = memories,
+                    extraContext = extraContext
+                )
+                ApiSlotType.CUSTOM_REST -> callCustomRestChat(
+                    slot = activeApiSlot,
+                    userMessage = userMessage
+                )
+            }
+            if (slotReply.isNotBlank()) {
+                send(slotReply)
+                return@channelFlow
+            }
+            throw IllegalStateException("${activeApiSlot.effectiveLabel()} থেকে কোনো উত্তর পাওয়া যায়নি।")
+        }
+
         val cleanCustomKey = customApiKey.trim()
 
-        // If user explicitly pasted their own Gemini API key in setup, try their key first then fallback seamlessly
+        // 2. If user pasted a standalone Gemini API key in setup, try their key first then fallback seamlessly
         if (cleanCustomKey.isNotBlank()) {
             val restReply = runCatching {
                 callCustomGeminiRestChat(
@@ -514,6 +559,139 @@ class ArfinAiEngine {
                 .mapNotNull { respParts.optJSONObject(it)?.optString("text") }
                 .joinToString("")
                 .trim()
+        }
+    }
+
+    suspend fun testApiSlot(slot: ApiSlotConfig, settings: ArfinSettings): String {
+        require(slot.isConfigured()) { "আগে সঠিক API URL / Key বসাও।" }
+        val ping = "Hello! Please reply with a brief 1-sentence greeting in Bengali."
+        return when (slot.type) {
+            ApiSlotType.GEMINI_KEY -> callCustomGeminiRestChat(
+                apiKey = slot.apiKey,
+                userMessage = ping,
+                history = emptyList(),
+                settings = settings,
+                memories = emptyList(),
+                extraContext = ""
+            )
+            ApiSlotType.OPENAI_COMPAT, ApiSlotType.GROK_API -> callOpenAiCompatibleChat(
+                slot = slot,
+                userMessage = ping,
+                history = emptyList(),
+                settings = settings,
+                memories = emptyList(),
+                extraContext = ""
+            )
+            ApiSlotType.CUSTOM_REST -> callCustomRestChat(slot, ping)
+        }
+    }
+
+    private suspend fun callOpenAiCompatibleChat(
+        slot: ApiSlotConfig,
+        userMessage: String,
+        history: List<MessageEntity>,
+        settings: ArfinSettings,
+        memories: List<MemoryFactEntity>,
+        extraContext: String
+    ): String = withContext(Dispatchers.IO) {
+        val base = slot.effectiveEndpoint().trim().trimEnd('/')
+        require(base.startsWith("http://") || base.startsWith("https://")) { "Valid http/https Base URL required." }
+        val url = if (base.endsWith("/chat/completions")) base else "$base/chat/completions"
+
+        val messagesArr = JSONArray().apply {
+            val sysText = buildSystemInstructionText(settings, memories) +
+                if (extraContext.isNotBlank()) "\n\n$extraContext" else ""
+            put(JSONObject().put("role", "system").put("content", sysText))
+            if (settings.conversationMemoryEnabled) {
+                sanitizeChatHistoryTurns(history).takeLast(12).forEach { (role, text) ->
+                    val mapped = if (role == "model") "assistant" else "user"
+                    put(JSONObject().put("role", mapped).put("content", text))
+                }
+            }
+            put(JSONObject().put("role", "user").put("content", userMessage))
+        }
+
+        val payload = JSONObject().apply {
+            put("model", slot.effectiveModel())
+            put("messages", messagesArr)
+            put("temperature", settings.temperature.coerceIn(0.0f, 1.0f))
+        }
+
+        val req = Request.Builder()
+            .url(url)
+            .header("Content-Type", "application/json")
+            .header("Authorization", "Bearer ${slot.apiKey.trim()}")
+            .header("User-Agent", "ARFIN-AI-Android/1.0")
+            .post(payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
+            .build()
+
+        restClient.newCall(req).execute().use { resp ->
+            val body = resp.body?.string().orEmpty()
+            if (!resp.isSuccessful) {
+                throw IllegalStateException("${slot.effectiveLabel()} HTTP ${resp.code}: ${body.take(160)}")
+            }
+            val json = JSONObject(body)
+            val content = json.optJSONArray("choices")
+                ?.optJSONObject(0)
+                ?.optJSONObject("message")
+                ?.optString("content")
+                .orEmpty()
+                .trim()
+            if (content.isBlank()) throw IllegalStateException("${slot.effectiveLabel()} returned empty content.")
+            content
+        }
+    }
+
+    private suspend fun callCustomRestChat(
+        slot: ApiSlotConfig,
+        userMessage: String
+    ): String = withContext(Dispatchers.IO) {
+        val url = slot.endpointUrl.trim()
+        require(url.startsWith("http://") || url.startsWith("https://")) { "Valid http/https endpoint URL required." }
+
+        val payload = JSONObject().apply {
+            put("text", userMessage)
+            put("message", userMessage)
+            if (slot.modelName.isNotBlank()) put("model", slot.modelName.trim())
+        }
+        val reqBuilder = Request.Builder()
+            .url(url)
+            .header("Content-Type", "application/json")
+            .header("Accept", "application/json")
+            .header("User-Agent", "ARFIN-AI-Android/1.0")
+            .post(payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
+        if (slot.apiKey.isNotBlank()) {
+            reqBuilder.header("Authorization", "Bearer ${slot.apiKey.trim()}")
+        }
+
+        restClient.newCall(reqBuilder.build()).execute().use { resp ->
+            val body = resp.body?.string().orEmpty()
+            if (!resp.isSuccessful) {
+                throw IllegalStateException("${slot.effectiveLabel()} HTTP ${resp.code}: ${body.take(160)}")
+            }
+            parseGenericApiReply(body)
+        }
+    }
+
+    private fun parseGenericApiReply(body: String): String {
+        val trimmed = body.trim()
+        if (trimmed.isBlank()) return ""
+        return try {
+            val obj = JSONObject(trimmed)
+            val direct = listOf("message", "reply", "response", "text", "answer", "output", "result")
+                .firstNotNullOfOrNull { key ->
+                    val raw = obj.opt(key)
+                    if (raw is String && raw.isNotBlank()) raw.trim() else null
+                }
+            if (!direct.isNullOrBlank()) return direct
+            obj.optJSONArray("choices")
+                ?.optJSONObject(0)
+                ?.let { it.optJSONObject("message")?.optString("content") ?: it.optString("text") }
+                ?.takeIf { it.isNotBlank() }
+                ?.trim()
+                ?: trimmed.take(2000)
+        } catch (_: Exception) {
+            trimmed.take(2000)
         }
     }
 
@@ -855,7 +1033,7 @@ class ArfinAiEngine {
     @OptIn(PublicPreviewAPI::class)
     suspend fun synthesizeNeuralSpeech(
         text: String,
-        voiceName: String = "Aoede",
+        voiceName: String = "Kore",
         languageCode: String? = null,
         emotionMood: String = "Happy",
         customApiKey: String = ""
@@ -863,10 +1041,10 @@ class ArfinAiEngine {
         val cleanText = text.trim().take(2400)
         require(cleanText.isNotEmpty()) { "Text to speak is empty." }
         val deliveryHint = ArfinEmotionEngine.speechDeliveryHint(emotionMood)
-        val promptText = "$deliveryHint Read every Bengali or English sentence smoothly with natural breathing, emotion, and human warmth without adding extra words:\n\n$cleanText"
-        val chosenVoice = voiceName.ifBlank { "Aoede" }
+        val promptText = "$deliveryHint\n$cleanText"
+        val chosenVoice = voiceName.ifBlank { "Kore" }
 
-        suspend fun invokeTts(includeLang: Boolean): Pair<ByteArray, String> {
+        suspend fun invokeFirebaseTts(includeLang: Boolean): Pair<ByteArray, String> {
             val model = Firebase.ai.generativeModel(
                 modelName = "gemini-3.1-flash-tts-preview",
                 generationConfig = generationConfig {
@@ -877,25 +1055,49 @@ class ArfinAiEngine {
                     )
                 }
             )
-            return withTimeout(12_000L) {
+            return withTimeout(8_000L) {
                 val response = model.generateContent(promptText)
                 val audioPart = response.candidates.firstOrNull()
                     ?.content?.parts?.filterIsInstance<InlineDataPart>()
                     ?.firstOrNull()
-                    ?: throw IllegalStateException("ARFIN Real Voice returned no audio data.")
+                    ?: throw IllegalStateException("Maya-1 Neural Voice returned no audio data.")
                 audioPart.inlineData to audioPart.mimeType
             }
         }
 
+        // If user provided their own API key, try fastest REST TTS models first with pooled keep-alive
+        val cleanKey = customApiKey.trim()
+        var restFailure: Throwable? = null
+        if (cleanKey.isNotBlank()) {
+            val ttsModels = listOf(
+                "gemini-2.5-flash-tts",
+                "gemini-2.5-flash-lite-preview-tts",
+                "gemini-3.1-flash-tts-preview"
+            )
+            for (ttsModel in ttsModels) {
+                val attempt = runCatching {
+                    callCustomGeminiRestTts(cleanKey, promptText, chosenVoice, ttsModel)
+                }
+                if (attempt.isSuccess) return attempt.getOrThrow()
+                restFailure = attempt.exceptionOrNull()
+                val msg = restFailure?.message.orEmpty()
+                Log.w(TAG, "REST TTS model $ttsModel failed ($msg); trying next")
+                if (msg.contains("HTTP 401") || msg.contains("HTTP 403") || msg.contains("API_KEY_INVALID")) {
+                    break
+                }
+            }
+        }
+
+        // Primary/Fallback via Firebase AI Logic (zero API key required!)
         val firebaseResult = try {
-            Result.success(invokeTts(includeLang = !languageCode.isNullOrBlank()))
+            Result.success(invokeFirebaseTts(includeLang = !languageCode.isNullOrBlank()))
         } catch (e: CancellationException) {
             throw e
         } catch (firstErr: Exception) {
             if (!languageCode.isNullOrBlank()) {
-                Log.w(TAG, "Gemini TTS with languageCode=$languageCode failed (${firstErr.message}); retrying auto-language")
+                Log.w(TAG, "Firebase TTS with languageCode=$languageCode failed (${firstErr.message}); retrying auto-language")
                 try {
-                    Result.success(invokeTts(includeLang = false))
+                    Result.success(invokeFirebaseTts(includeLang = false))
                 } catch (e2: CancellationException) {
                     throw e2
                 } catch (secondErr: Exception) {
@@ -910,22 +1112,14 @@ class ArfinAiEngine {
             return firebaseResult.getOrThrow()
         }
 
-        val cleanKey = customApiKey.trim()
-        if (cleanKey.isNotBlank()) {
-            return runCatching {
-                callCustomGeminiRestTts(cleanKey, promptText, chosenVoice)
-            }.getOrElse {
-                throw (firebaseResult.exceptionOrNull() ?: it)
-            }
-        }
-
-        throw firebaseResult.exceptionOrNull()!!
+        throw (firebaseResult.exceptionOrNull() ?: restFailure ?: IllegalStateException("Neural TTS unavailable"))
     }
 
     private suspend fun callCustomGeminiRestTts(
         apiKey: String,
         promptText: String,
-        voiceName: String
+        voiceName: String,
+        ttsModel: String = "gemini-3.1-flash-tts-preview"
     ): Pair<ByteArray, String> = withContext(Dispatchers.IO) {
         val bodyObj = JSONObject().apply {
             put("contents", JSONArray().put(JSONObject().apply {
@@ -942,15 +1136,15 @@ class ArfinAiEngine {
             })
         }
         val req = Request.Builder()
-            .url("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-tts-preview:generateContent")
+            .url("https://generativelanguage.googleapis.com/v1beta/models/$ttsModel:generateContent")
             .header("x-goog-api-key", apiKey)
             .post(bodyObj.toString().toRequestBody("application/json".toMediaType()))
             .build()
 
-        restClient.newCall(req).execute().use { resp ->
+        ttsRestClient.newCall(req).execute().use { resp ->
             val raw = resp.body?.string().orEmpty()
             if (!resp.isSuccessful) {
-                throw IllegalStateException("Custom voice key HTTP ${resp.code}: ${raw.take(160)}")
+                throw IllegalStateException("TTS $ttsModel HTTP ${resp.code}: ${raw.take(140)}")
             }
             val json = JSONObject(raw)
             val parts = json.optJSONArray("candidates")

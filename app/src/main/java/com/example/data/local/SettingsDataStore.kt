@@ -34,15 +34,17 @@ data class ArfinSettings(
     val appLanguage: String = "Bengali",
     val defaultResponseLanguage: String = "Bengali",
     val themeMode: String = "Light", // Light (Ice HUD), Dark, System
-    val assistantName: String = "ARFIN",
-    val userGender: String = "Male", // Male, Female
+    val assistantName: String = "TURFA",
+    val userGender: String = "Male", // internal legacy field (not shown in onboarding)
     val startupBehavior: String = "Home Orb", // Home Orb, Voice Mode, Chat
     val onboardingCompleted: Boolean = false,
+    val setupV2Completed: Boolean = false,
+    val adsEnabled: Boolean = false,
 
     // B. Voice Settings & Voice Add
-    val voiceEngine: String = "ARFIN Real Voice", // ARFIN Real Voice, Added Voice, Device Voice
-    val selectedVoiceName: String = "ARFIN Core (Balanced)",
-    val geminiVoiceName: String = "Aoede",
+    val voiceEngine: String = "Maya-1 Neural", // Maya-1 Neural, Maya-1 Backend, Added Voice, Device Voice
+    val selectedVoiceName: String = "TURFA Core (Balanced)",
+    val geminiVoiceName: String = "Kore",
     val clonedVoiceEnabled: Boolean = false,
     val activeClonedVoiceId: Long = 0L,
     val voiceSpeed: Float = 1.0f,
@@ -54,6 +56,11 @@ data class ArfinSettings(
     val autoListening: Boolean = true,
     val autoSpeakReplies: Boolean = true,
     val overlayOnExitEnabled: Boolean = true,
+    val voiceOutputEnabled: Boolean = true,
+    val startupVoiceEnabled: Boolean = true,
+    val startupAnimationEnabled: Boolean = true,
+    val particleEffectsEnabled: Boolean = true,
+    val maya1BackendUrl: String = "",
 
     // C. Voice Guardian & Security (Disabled by default for seamless hands-free control)
     val voiceRecognitionEnabled: Boolean = false,
@@ -65,8 +72,8 @@ data class ArfinSettings(
     val sosMessage: String = "Emergency! Please check on me immediately.",
 
     // D. Wake Word Settings
-    val wakeWord: String = "Hey ARFIN",
-    val sleepCommand: String = "Goodnight ARFIN",
+    val wakeWord: String = "Hey TURFA",
+    val sleepCommand: String = "Goodnight TURFA",
     val wakeSensitivity: Float = 0.65f,
     val backgroundListening: Boolean = false,
     val startAfterReboot: Boolean = false,
@@ -76,14 +83,16 @@ data class ArfinSettings(
     val emotionMood: String = "Happy", // Happy, Loving, Calm, Annoyed, Hurt, Angry
     val emotionScore: Int = 65, // -100..+100
     val emotionReason: String = "Ready to talk with feeling",
-    val autoFeelingServiceEnabled: Boolean = true,
+    val autoFeelingServiceEnabled: Boolean = false,
+    val orbStyle: String = "3D Companion", // 3D Companion, Energy Orb, Constellation
     val avatarStyle: String = "Hologram Core", // Hologram Core, Cyber Prism, Aurora Ring, Minimal Pulse
     val animatedCharacter: Boolean = true,
     val responseStyle: String = "Balanced", // Concise, Balanced, Detailed
 
     // F. AI Model Settings
-    val aiProvider: String = "ARFIN Cloud Engine",
+    val aiProvider: String = "TURFA Cloud Engine",
     val selectedModel: String = "gemini-4-hydrogen", // Internal engine IDs mapped cleanly in UI
+    val activeApiSlotId: String = "default", // default, slot_1, slot_2, slot_3
     val responseLength: String = "Medium", // Short, Medium, Long
     val temperature: Float = 0.7f,
     val streamingEnabled: Boolean = true,
@@ -131,12 +140,16 @@ class SettingsDataStore(private val context: Context) {
                 appLanguage = prefs[KEY_APP_LANGUAGE] ?: "Bengali",
                 defaultResponseLanguage = prefs[KEY_RESPONSE_LANGUAGE] ?: "Bengali",
                 themeMode = prefs[KEY_THEME_MODE] ?: "Light",
-                assistantName = prefs[KEY_ASSISTANT_NAME] ?: "ARFIN",
+                assistantName = (prefs[KEY_ASSISTANT_NAME] ?: "TURFA").let {
+                    if (it.isBlank() || it.equals("ARFIN", ignoreCase = true) || it.equals("ARFIN AI", ignoreCase = true)) "TURFA" else it
+                },
                 startupBehavior = prefs[KEY_STARTUP_BEHAVIOR] ?: "Home Orb",
                 onboardingCompleted = prefs[KEY_ONBOARDING_COMPLETED] ?: false,
-                voiceEngine = normalizeVoiceEngine(prefs[KEY_VOICE_ENGINE] ?: "ARFIN Real Voice"),
-                selectedVoiceName = prefs[KEY_VOICE_NAME] ?: "ARFIN Core (Balanced)",
-                geminiVoiceName = prefs[KEY_GEMINI_VOICE_NAME] ?: "Aoede",
+                setupV2Completed = prefs[KEY_SETUP_V2_COMPLETED] ?: false,
+                adsEnabled = prefs[KEY_ADS_ENABLED] ?: false,
+                voiceEngine = normalizeVoiceEngine(prefs[KEY_VOICE_ENGINE] ?: "Maya-1 Neural"),
+                selectedVoiceName = (prefs[KEY_VOICE_NAME] ?: "TURFA Core (Balanced)").replace("ARFIN", "TURFA"),
+                geminiVoiceName = prefs[KEY_GEMINI_VOICE_NAME] ?: "Kore",
                 clonedVoiceEnabled = prefs[KEY_CLONED_VOICE_ENABLED] ?: false,
                 activeClonedVoiceId = prefs[KEY_ACTIVE_CLONED_VOICE_ID] ?: 0L,
                 voiceSpeed = prefs[KEY_VOICE_SPEED] ?: 1.0f,
@@ -148,6 +161,11 @@ class SettingsDataStore(private val context: Context) {
                 autoListening = prefs[KEY_AUTO_LISTEN] ?: true,
                 autoSpeakReplies = prefs[KEY_AUTO_SPEAK_REPLIES] ?: true,
                 overlayOnExitEnabled = prefs[KEY_OVERLAY_ON_EXIT] ?: true,
+                voiceOutputEnabled = prefs[KEY_VOICE_OUTPUT_ENABLED] ?: true,
+                startupVoiceEnabled = prefs[KEY_STARTUP_VOICE_ENABLED] ?: true,
+                startupAnimationEnabled = prefs[KEY_STARTUP_ANIM_ENABLED] ?: true,
+                particleEffectsEnabled = prefs[KEY_PARTICLE_EFFECTS_ENABLED] ?: true,
+                maya1BackendUrl = prefs[KEY_MAYA1_BACKEND_URL] ?: "",
                 voiceRecognitionEnabled = prefs[KEY_VOICE_REC] ?: false,
                 sensitiveActionConfirmation = prefs[KEY_SENSITIVE_CONFIRM] ?: false,
                 voiceGuardianMode = prefs[KEY_GUARDIAN_MODE] ?: "Instant",
@@ -155,8 +173,8 @@ class SettingsDataStore(private val context: Context) {
                 touchGuardEnabled = prefs[KEY_TOUCH_GUARD] ?: false,
                 sosContactNumber = prefs[KEY_SOS_NUMBER] ?: "",
                 sosMessage = prefs[KEY_SOS_MESSAGE] ?: "Emergency! Please check on me immediately.",
-                wakeWord = prefs[KEY_WAKE_WORD] ?: "Hey ARFIN",
-                sleepCommand = prefs[KEY_SLEEP_CMD] ?: "Goodnight ARFIN",
+                wakeWord = (prefs[KEY_WAKE_WORD] ?: "Hey TURFA").replace("ARFIN", "TURFA"),
+                sleepCommand = (prefs[KEY_SLEEP_CMD] ?: "Goodnight TURFA").replace("ARFIN", "TURFA"),
                 wakeSensitivity = prefs[KEY_WAKE_SENS] ?: 0.65f,
                 backgroundListening = prefs[KEY_BG_LISTEN] ?: false,
                 startAfterReboot = prefs[KEY_START_BOOT] ?: false,
@@ -164,12 +182,14 @@ class SettingsDataStore(private val context: Context) {
                 emotionMood = prefs[KEY_EMOTION_MOOD] ?: "Happy",
                 emotionScore = prefs[KEY_EMOTION_SCORE] ?: 65,
                 emotionReason = prefs[KEY_EMOTION_REASON] ?: "Ready to talk with feeling",
-                autoFeelingServiceEnabled = prefs[KEY_AUTO_FEELING_SERVICE] ?: true,
+                autoFeelingServiceEnabled = prefs[KEY_AUTO_FEELING_SERVICE] ?: false,
+                orbStyle = prefs[KEY_ORB_STYLE] ?: "3D Companion",
                 avatarStyle = prefs[KEY_AVATAR_STYLE] ?: "Hologram Core",
                 animatedCharacter = prefs[KEY_ANIM_CHAR] ?: true,
                 responseStyle = prefs[KEY_RESPONSE_STYLE] ?: "Balanced",
-                aiProvider = normalizeAiProvider(prefs[KEY_AI_PROVIDER] ?: "ARFIN Cloud Engine"),
+                aiProvider = normalizeAiProvider(prefs[KEY_AI_PROVIDER] ?: "TURFA Cloud Engine"),
                 selectedModel = prefs[KEY_SELECTED_MODEL] ?: "gemini-4-hydrogen",
+                activeApiSlotId = prefs[KEY_ACTIVE_API_SLOT] ?: "default",
                 responseLength = prefs[KEY_RESPONSE_LENGTH] ?: "Medium",
                 temperature = prefs[KEY_TEMPERATURE] ?: 0.7f,
                 streamingEnabled = prefs[KEY_STREAMING] ?: true,
@@ -208,13 +228,17 @@ class SettingsDataStore(private val context: Context) {
                     appLanguage = prefs[KEY_APP_LANGUAGE] ?: "Bengali",
                     defaultResponseLanguage = prefs[KEY_RESPONSE_LANGUAGE] ?: "Bengali",
                     themeMode = prefs[KEY_THEME_MODE] ?: "Light",
-                    assistantName = prefs[KEY_ASSISTANT_NAME] ?: "ARFIN",
+                    assistantName = (prefs[KEY_ASSISTANT_NAME] ?: "TURFA").let {
+                        if (it.isBlank() || it.equals("ARFIN", ignoreCase = true) || it.equals("ARFIN AI", ignoreCase = true)) "TURFA" else it
+                    },
                     userGender = prefs[KEY_USER_GENDER] ?: "Male",
                     startupBehavior = prefs[KEY_STARTUP_BEHAVIOR] ?: "Home Orb",
                     onboardingCompleted = prefs[KEY_ONBOARDING_COMPLETED] ?: false,
-                    voiceEngine = normalizeVoiceEngine(prefs[KEY_VOICE_ENGINE] ?: "ARFIN Real Voice"),
-                    selectedVoiceName = prefs[KEY_VOICE_NAME] ?: "ARFIN Core (Balanced)",
-                    geminiVoiceName = prefs[KEY_GEMINI_VOICE_NAME] ?: "Aoede",
+                    setupV2Completed = prefs[KEY_SETUP_V2_COMPLETED] ?: false,
+                    adsEnabled = prefs[KEY_ADS_ENABLED] ?: false,
+                    voiceEngine = normalizeVoiceEngine(prefs[KEY_VOICE_ENGINE] ?: "Maya-1 Neural"),
+                    selectedVoiceName = (prefs[KEY_VOICE_NAME] ?: "TURFA Core (Balanced)").replace("ARFIN", "TURFA"),
+                    geminiVoiceName = prefs[KEY_GEMINI_VOICE_NAME] ?: "Kore",
                     clonedVoiceEnabled = prefs[KEY_CLONED_VOICE_ENABLED] ?: false,
                     activeClonedVoiceId = prefs[KEY_ACTIVE_CLONED_VOICE_ID] ?: 0L,
                     voiceSpeed = prefs[KEY_VOICE_SPEED] ?: 1.0f,
@@ -226,6 +250,11 @@ class SettingsDataStore(private val context: Context) {
                     autoListening = prefs[KEY_AUTO_LISTEN] ?: true,
                     autoSpeakReplies = prefs[KEY_AUTO_SPEAK_REPLIES] ?: true,
                     overlayOnExitEnabled = prefs[KEY_OVERLAY_ON_EXIT] ?: true,
+                    voiceOutputEnabled = prefs[KEY_VOICE_OUTPUT_ENABLED] ?: true,
+                    startupVoiceEnabled = prefs[KEY_STARTUP_VOICE_ENABLED] ?: true,
+                    startupAnimationEnabled = prefs[KEY_STARTUP_ANIM_ENABLED] ?: true,
+                    particleEffectsEnabled = prefs[KEY_PARTICLE_EFFECTS_ENABLED] ?: true,
+                    maya1BackendUrl = prefs[KEY_MAYA1_BACKEND_URL] ?: "",
                     voiceRecognitionEnabled = prefs[KEY_VOICE_REC] ?: false,
                     sensitiveActionConfirmation = prefs[KEY_SENSITIVE_CONFIRM] ?: false,
                     voiceGuardianMode = prefs[KEY_GUARDIAN_MODE] ?: "Instant",
@@ -233,8 +262,8 @@ class SettingsDataStore(private val context: Context) {
                     touchGuardEnabled = prefs[KEY_TOUCH_GUARD] ?: false,
                     sosContactNumber = prefs[KEY_SOS_NUMBER] ?: "",
                     sosMessage = prefs[KEY_SOS_MESSAGE] ?: "Emergency! Please check on me immediately.",
-                    wakeWord = prefs[KEY_WAKE_WORD] ?: "Hey ARFIN",
-                    sleepCommand = prefs[KEY_SLEEP_CMD] ?: "Goodnight ARFIN",
+                    wakeWord = (prefs[KEY_WAKE_WORD] ?: "Hey TURFA").replace("ARFIN", "TURFA"),
+                    sleepCommand = (prefs[KEY_SLEEP_CMD] ?: "Goodnight TURFA").replace("ARFIN", "TURFA"),
                     wakeSensitivity = prefs[KEY_WAKE_SENS] ?: 0.65f,
                     backgroundListening = prefs[KEY_BG_LISTEN] ?: false,
                     startAfterReboot = prefs[KEY_START_BOOT] ?: false,
@@ -242,12 +271,14 @@ class SettingsDataStore(private val context: Context) {
                     emotionMood = prefs[KEY_EMOTION_MOOD] ?: "Happy",
                     emotionScore = prefs[KEY_EMOTION_SCORE] ?: 65,
                     emotionReason = prefs[KEY_EMOTION_REASON] ?: "Ready to talk with feeling",
-                    autoFeelingServiceEnabled = prefs[KEY_AUTO_FEELING_SERVICE] ?: true,
+                    autoFeelingServiceEnabled = prefs[KEY_AUTO_FEELING_SERVICE] ?: false,
+                    orbStyle = prefs[KEY_ORB_STYLE] ?: "3D Companion",
                     avatarStyle = prefs[KEY_AVATAR_STYLE] ?: "Hologram Core",
                     animatedCharacter = prefs[KEY_ANIM_CHAR] ?: true,
                     responseStyle = prefs[KEY_RESPONSE_STYLE] ?: "Balanced",
                     aiProvider = normalizeAiProvider(prefs[KEY_AI_PROVIDER] ?: "ARFIN Cloud Engine"),
                     selectedModel = prefs[KEY_SELECTED_MODEL] ?: "gemini-4-hydrogen",
+                    activeApiSlotId = prefs[KEY_ACTIVE_API_SLOT] ?: "default",
                     responseLength = prefs[KEY_RESPONSE_LENGTH] ?: "Medium",
                     temperature = prefs[KEY_TEMPERATURE] ?: 0.7f,
                     streamingEnabled = prefs[KEY_STREAMING] ?: true,
@@ -275,6 +306,8 @@ class SettingsDataStore(private val context: Context) {
                 prefs[KEY_USER_GENDER] = updated.userGender
                 prefs[KEY_STARTUP_BEHAVIOR] = updated.startupBehavior
                 prefs[KEY_ONBOARDING_COMPLETED] = updated.onboardingCompleted
+                prefs[KEY_SETUP_V2_COMPLETED] = updated.setupV2Completed
+                prefs[KEY_ADS_ENABLED] = updated.adsEnabled
                 prefs[KEY_VOICE_ENGINE] = updated.voiceEngine
                 prefs[KEY_VOICE_NAME] = updated.selectedVoiceName
                 prefs[KEY_GEMINI_VOICE_NAME] = updated.geminiVoiceName
@@ -289,6 +322,11 @@ class SettingsDataStore(private val context: Context) {
                 prefs[KEY_AUTO_LISTEN] = updated.autoListening
                 prefs[KEY_AUTO_SPEAK_REPLIES] = updated.autoSpeakReplies
                 prefs[KEY_OVERLAY_ON_EXIT] = updated.overlayOnExitEnabled
+                prefs[KEY_VOICE_OUTPUT_ENABLED] = updated.voiceOutputEnabled
+                prefs[KEY_STARTUP_VOICE_ENABLED] = updated.startupVoiceEnabled
+                prefs[KEY_STARTUP_ANIM_ENABLED] = updated.startupAnimationEnabled
+                prefs[KEY_PARTICLE_EFFECTS_ENABLED] = updated.particleEffectsEnabled
+                prefs[KEY_MAYA1_BACKEND_URL] = updated.maya1BackendUrl
                 prefs[KEY_VOICE_REC] = updated.voiceRecognitionEnabled
                 prefs[KEY_SENSITIVE_CONFIRM] = updated.sensitiveActionConfirmation
                 prefs[KEY_GUARDIAN_MODE] = updated.voiceGuardianMode
@@ -306,11 +344,13 @@ class SettingsDataStore(private val context: Context) {
                 prefs[KEY_EMOTION_SCORE] = updated.emotionScore
                 prefs[KEY_EMOTION_REASON] = updated.emotionReason
                 prefs[KEY_AUTO_FEELING_SERVICE] = updated.autoFeelingServiceEnabled
+                prefs[KEY_ORB_STYLE] = updated.orbStyle
                 prefs[KEY_AVATAR_STYLE] = updated.avatarStyle
                 prefs[KEY_ANIM_CHAR] = updated.animatedCharacter
                 prefs[KEY_RESPONSE_STYLE] = updated.responseStyle
                 prefs[KEY_AI_PROVIDER] = updated.aiProvider
                 prefs[KEY_SELECTED_MODEL] = updated.selectedModel
+                prefs[KEY_ACTIVE_API_SLOT] = updated.activeApiSlotId
                 prefs[KEY_RESPONSE_LENGTH] = updated.responseLength
                 prefs[KEY_TEMPERATURE] = updated.temperature
                 prefs[KEY_STREAMING] = updated.streamingEnabled
@@ -361,6 +401,8 @@ class SettingsDataStore(private val context: Context) {
         private val KEY_USER_GENDER = stringPreferencesKey("user_gender")
         private val KEY_STARTUP_BEHAVIOR = stringPreferencesKey("startup_behavior")
         private val KEY_ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
+        private val KEY_SETUP_V2_COMPLETED = booleanPreferencesKey("setup_v2_completed")
+        private val KEY_ADS_ENABLED = booleanPreferencesKey("ads_enabled")
         private val KEY_VOICE_ENGINE = stringPreferencesKey("voice_engine")
         private val KEY_VOICE_NAME = stringPreferencesKey("voice_name")
         private val KEY_GEMINI_VOICE_NAME = stringPreferencesKey("gemini_voice_name")
@@ -375,6 +417,11 @@ class SettingsDataStore(private val context: Context) {
         private val KEY_AUTO_LISTEN = booleanPreferencesKey("auto_listen")
         private val KEY_AUTO_SPEAK_REPLIES = booleanPreferencesKey("auto_speak_replies")
         private val KEY_OVERLAY_ON_EXIT = booleanPreferencesKey("overlay_on_exit")
+        private val KEY_VOICE_OUTPUT_ENABLED = booleanPreferencesKey("voice_output_enabled")
+        private val KEY_STARTUP_VOICE_ENABLED = booleanPreferencesKey("startup_voice_enabled")
+        private val KEY_STARTUP_ANIM_ENABLED = booleanPreferencesKey("startup_anim_enabled")
+        private val KEY_PARTICLE_EFFECTS_ENABLED = booleanPreferencesKey("particle_effects_enabled")
+        private val KEY_MAYA1_BACKEND_URL = stringPreferencesKey("maya1_backend_url")
         private val KEY_VOICE_REC = booleanPreferencesKey("voice_rec")
         private val KEY_SENSITIVE_CONFIRM = booleanPreferencesKey("sensitive_confirm")
         private val KEY_GUARDIAN_MODE = stringPreferencesKey("guardian_mode")
@@ -392,11 +439,13 @@ class SettingsDataStore(private val context: Context) {
         private val KEY_EMOTION_SCORE = intPreferencesKey("emotion_score")
         private val KEY_EMOTION_REASON = stringPreferencesKey("emotion_reason")
         private val KEY_AUTO_FEELING_SERVICE = booleanPreferencesKey("auto_feeling_service")
+        private val KEY_ORB_STYLE = stringPreferencesKey("orb_style")
         private val KEY_AVATAR_STYLE = stringPreferencesKey("avatar_style")
         private val KEY_ANIM_CHAR = booleanPreferencesKey("anim_char")
         private val KEY_RESPONSE_STYLE = stringPreferencesKey("response_style")
         private val KEY_AI_PROVIDER = stringPreferencesKey("ai_provider")
         private val KEY_SELECTED_MODEL = stringPreferencesKey("selected_model")
+        private val KEY_ACTIVE_API_SLOT = stringPreferencesKey("active_api_slot_id")
         private val KEY_RESPONSE_LENGTH = stringPreferencesKey("response_length")
         private val KEY_TEMPERATURE = floatPreferencesKey("temperature")
         private val KEY_STREAMING = booleanPreferencesKey("streaming")
@@ -419,44 +468,46 @@ class SettingsDataStore(private val context: Context) {
 }
 
 fun displayArfinModelName(modelId: String): String = when (modelId.trim().lowercase()) {
-    "gemini-4-hydrogen", "arfin core pro", "arfin pro" -> "ARFIN Core Pro"
-    "gemini-3.5-flash-lite", "arfin fast" -> "ARFIN Fast"
-    "gemini-3.8-flash", "arfin flash" -> "ARFIN Flash"
-    "gemini-4-argon", "arfin ultra" -> "ARFIN Ultra"
-    "arfin macro engine" -> "ARFIN Routine"
-    "arfin device control" -> "ARFIN Device"
+    "gemini-4-hydrogen", "arfin core pro", "arfin pro", "turfa core pro", "turfa pro" -> "TURFA Core Pro"
+    "gemini-3.5-flash-lite", "arfin fast", "turfa fast" -> "TURFA Fast"
+    "gemini-3.8-flash", "arfin flash", "turfa flash" -> "TURFA Flash"
+    "gemini-4-argon", "arfin ultra", "turfa ultra" -> "TURFA Ultra"
+    "arfin macro engine", "turfa macro engine" -> "TURFA Routine"
+    "arfin device control", "turfa device control" -> "TURFA Device"
     else -> if (modelId.contains("gemini", ignoreCase = true) || modelId.isBlank()) {
-        "ARFIN Core"
+        "TURFA Core"
     } else {
-        modelId
+        modelId.replace("ARFIN", "TURFA")
     }
 }
 
 fun displayMayaVoiceName(voiceId: String): String = when (voiceId.trim()) {
-    "Aoede" -> "Maya Real (প্রাণবন্ত)"
-    "Kore" -> "Maya Soft (মিষ্টি)"
+    "Kore" -> "Maya Soft (মায়া • মিষ্টি ও বাস্তব)"
+    "Aoede" -> "Nusaiya (নুসাইয়া • প্রাণবন্ত)"
+    "Leda" -> "Maya Calm (কোমল ও শান্ত)"
+    "Zephyr" -> "Zoya (নরম ও মিষ্টি)"
     "Puck" -> "Rafi (বন্ধুত্বপূর্ণ)"
-    "Zephyr" -> "Zoya (শান্ত)"
     "Charon" -> "Arif (গভীর)"
     "Fenrir" -> "Kabir (গম্ভীর)"
     else -> if (voiceId.isBlank() || voiceId.contains("gemini", ignoreCase = true)) {
-        "Maya Real (প্রাণবন্ত)"
+        "Maya Soft (মায়া • মিষ্টি ও বাস্তব)"
     } else {
         voiceId
     }
 }
 
 fun normalizeVoiceEngine(raw: String): String = when {
+    raw.equals("Maya-1 Backend", ignoreCase = true) -> "Maya-1 Backend"
     raw.equals("Cloned Voice", ignoreCase = true) ||
         raw.equals("Added Voice", ignoreCase = true) -> "Added Voice"
     raw.equals("System Neural TTS", ignoreCase = true) ||
         raw.equals("Device Voice", ignoreCase = true) -> "Device Voice"
-    else -> "ARFIN Real Voice"
+    else -> "Maya-1 Neural"
 }
 
 fun normalizeAiProvider(raw: String): String =
-    if (raw.isBlank() || raw.contains("gemini", ignoreCase = true) || raw.contains("firebase", ignoreCase = true)) {
-        "ARFIN Cloud Engine"
+    if (raw.isBlank() || raw.contains("gemini", ignoreCase = true) || raw.contains("firebase", ignoreCase = true) || raw.contains("arfin", ignoreCase = true)) {
+        "TURFA Cloud Engine"
     } else {
         raw
     }

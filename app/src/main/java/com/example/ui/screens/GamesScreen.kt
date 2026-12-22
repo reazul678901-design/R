@@ -60,6 +60,14 @@ fun ArfinGamesScreen(
     var flippedIndices by remember { mutableStateOf(listOf<Int>()) }
     var memMoves by remember { mutableIntStateOf(0) }
 
+    // Fast auto-flip-back on Memory mismatch so games feel snappy
+    LaunchedEffect(flippedIndices) {
+        if (flippedIndices.size == 2) {
+            kotlinx.coroutines.delay(280L)
+            flippedIndices = emptyList()
+        }
+    }
+
     // AI Trivia & RPG
     var triviaTopic by remember { mutableStateOf("Science & World GK") }
     var rpgAction by remember { mutableStateOf("") }
@@ -68,7 +76,7 @@ fun ArfinGamesScreen(
         TopAppBar(
             title = {
                 Column {
-                    Text("Games with ARFIN", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text("Games with TURFA", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                     Text("Tic-Tac-Toe • 2048 • Memory • AI Arena", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                 }
             },
@@ -100,8 +108,8 @@ fun ArfinGamesScreen(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                Text("You (X) vs ARFIN Unbeatable AI (O)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                                Text("Wins: $tttWins • Draws: $tttDraws • ARFIN: $tttLosses", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("You (X) vs TURFA Unbeatable AI (O)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                Text("Wins: $tttWins • Draws: $tttDraws • TURFA: $tttLosses", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
                                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     for (row in 0 until 3) {
@@ -150,7 +158,7 @@ fun ArfinGamesScreen(
                                     Text(
                                         text = when (w) {
                                             "X" -> "You Won!"
-                                            "O" -> "ARFIN Wins!"
+                                            "O" -> "TURFA Wins!"
                                             else -> "It's a Draw!"
                                         },
                                         style = MaterialTheme.typography.titleLarge,
@@ -393,7 +401,7 @@ fun ArfinGamesScreen(
                     item {
                         NeumorphicSurface(shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
                             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Text("Text Adventure RPG with ARFIN", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                Text("Text Adventure RPG with TURFA", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                                 OutlinedTextField(
                                     value = rpgAction,
                                     onValueChange = { rpgAction = it },

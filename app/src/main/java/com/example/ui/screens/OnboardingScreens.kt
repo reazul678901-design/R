@@ -62,7 +62,7 @@ fun ArfinOnboardingFlow(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val settings by mainViewModel.settings.collectAsStateWithLifecycle()
-    var step by remember { mutableIntStateOf(0) } // 0 = Welcome, 1 = Personal AI Key, 2 = Permissions Auto-Check
+    var step by remember { mutableIntStateOf(0) } // 0 = Welcome & Gender, 1 = Gemini Free API Key, 2 = Permissions Auto-Check
     var aiApiKey by remember {
         mutableStateOf(mainViewModel.credentialStore.getSecret(SecureCredentialStore.KEY_CUSTOM_GEMINI_API_KEY))
     }
@@ -71,7 +71,15 @@ fun ArfinOnboardingFlow(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(MayaIceTop, MayaIceMid, MayaIceBottom)))
+            .background(
+                Brush.verticalGradient(
+                    listOf(
+                        com.example.ui.theme.MayaDeepBlack,
+                        com.example.ui.theme.MayaDeepNavy,
+                        com.example.ui.theme.MayaMidNavy
+                    )
+                )
+            )
             .systemBarsPadding()
     ) {
         when (step) {
@@ -89,21 +97,21 @@ fun ArfinOnboardingFlow(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "Step 1 of 3",
+                            text = "ধাপ ১ / ৩",
                             style = MaterialTheme.typography.labelLarge,
-                            color = MayaSkyBlue,
+                            color = com.example.ui.theme.MayaElectricCyan,
                             fontWeight = FontWeight.Bold
                         )
-                        TextButton(onClick = onFinish) {
-                            Text("Skip Setup")
-                        }
                     }
 
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        ArfinAnimatedOrb(
+                        com.example.ui.components.OrbAvatarStage(
+                            orbStyle = settings.orbStyle,
                             voiceState = VoiceState.SPEAKING,
                             rmsLevel = 0.35f,
-                            size = 180.dp,
+                            animationsEnabled = settings.orbAnimationsEnabled,
+                            particlesEnabled = settings.particleEffectsEnabled,
+                            size = 200.dp,
                             onClick = { step = 1 }
                         )
                         Spacer(modifier = Modifier.height(14.dp))
@@ -111,50 +119,44 @@ fun ArfinOnboardingFlow(
                             text = "${settings.assistantName.uppercase()} AI",
                             style = MaterialTheme.typography.displaySmall,
                             fontWeight = FontWeight.ExtraBold,
-                            color = MaterialTheme.colorScheme.onBackground
+                            color = Color.White
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Surface(
                             shape = RoundedCornerShape(18.dp),
-                            color = MayaSkyBlue.copy(alpha = 0.14f)
+                            color = com.example.ui.theme.MayaGlowBlue.copy(alpha = 0.22f),
+                            border = BorderStroke(1.dp, com.example.ui.theme.MayaElectricCyan.copy(alpha = 0.35f))
                         ) {
                             Text(
                                 text = "Made by Roni",
                                 style = MaterialTheme.typography.titleSmall,
-                                color = MayaSkyBlue,
+                                color = com.example.ui.theme.MayaElectricCyan,
                                 fontWeight = FontWeight.Bold,
                                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 5.dp)
                             )
                         }
-                        Spacer(modifier = Modifier.height(10.dp))
+                        Spacer(modifier = Modifier.height(12.dp))
                         Text(
-                            text = "আপনার লিঙ্গ নির্বাচন করুন (বিপরীত লিঙ্গের সুন্দর কণ্ঠে কথা বলবে):",
+                            text = "সব কন্ট্রোল আমি নিজেই করতে পারবো — শুধু একবার পারমিশন ও API Key সেটআপ করে দাও।",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = com.example.ui.theme.MayaSoftStar,
+                            textAlign = TextAlign.Center
                         )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            listOf("Male" to "ছেলে (Male)", "Female" to "মেয়ে (Female)").forEach { (gCode, gLabel) ->
-                                FilterChip(
-                                    selected = settings.userGender == gCode,
-                                    onClick = {
-                                        scope.launch { mainViewModel.settingsStore.updateSettings { it.copy(userGender = gCode) } }
-                                    },
-                                    label = { Text(gLabel) }
-                                )
-                            }
-                        }
                     }
 
                     Button(
                         onClick = { step = 1 },
                         shape = RoundedCornerShape(22.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = com.example.ui.theme.MayaGlowBlue,
+                            contentColor = Color.White
+                        ),
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(54.dp)
                             .testTag("onboarding_next_step_button")
                     ) {
-                        Text("শুরু করো • Get Started", fontWeight = FontWeight.Bold)
+                        Text("চলো, শুরু করি →", fontWeight = FontWeight.ExtraBold)
                     }
                 }
             }
@@ -163,7 +165,7 @@ fun ArfinOnboardingFlow(
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(horizontal = 24.dp, vertical = 20.dp),
+                        .padding(horizontal = 20.dp, vertical = 18.dp),
                     verticalArrangement = Arrangement.SpaceBetween
                 ) {
                     Row(
@@ -172,70 +174,145 @@ fun ArfinOnboardingFlow(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         TextButton(onClick = { step = 0 }) {
-                            Icon(Icons.Default.ArrowBackIosNew, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Icon(
+                                Icons.Default.ArrowBackIosNew,
+                                contentDescription = null,
+                                tint = com.example.ui.theme.MayaElectricCyan,
+                                modifier = Modifier.size(16.dp)
+                            )
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Back")
+                            Text("পিছনে", color = com.example.ui.theme.MayaElectricCyan)
                         }
                         Text(
-                            text = "Step 2 of 3",
+                            text = "ধাপ ২ / ৩ • Gemini API",
                             style = MaterialTheme.typography.labelLarge,
-                            color = MayaSkyBlue,
+                            color = com.example.ui.theme.MayaElectricCyan,
                             fontWeight = FontWeight.Bold
                         )
                     }
 
-                    NeumorphicSurface(
+                    Surface(
                         shape = RoundedCornerShape(26.dp),
+                        color = com.example.ui.theme.MayaCardDarkNavy,
+                        border = BorderStroke(1.dp, com.example.ui.theme.MayaCardBorderBlue),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
-                            modifier = Modifier.padding(22.dp),
-                            verticalArrangement = Arrangement.spacedBy(14.dp)
+                            modifier = Modifier.padding(20.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
                                 Box(
                                     modifier = Modifier
                                         .size(46.dp)
                                         .clip(CircleShape)
-                                        .background(MayaSkyBlue.copy(alpha = 0.16f)),
+                                        .background(com.example.ui.theme.MayaGlowBlue.copy(alpha = 0.24f)),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Icon(Icons.Default.Key, contentDescription = null, tint = MayaSkyBlue)
+                                    Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = com.example.ui.theme.MayaElectricCyan)
                                 }
                                 Column {
                                     Text(
-                                        text = "Personal AI API Key",
+                                        text = "Google Gemini API Key",
                                         style = MaterialTheme.typography.titleLarge,
-                                        fontWeight = FontWeight.ExtraBold
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = Color.White
                                     )
                                     Text(
-                                        text = "নিজের AI API Key পেস্ট করো (অথবা Skip করো)",
+                                        text = "একটা ফ্রি API Key দরকার",
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = com.example.ui.theme.MayaElectricCyan
                                     )
                                 }
+                            }
+
+                            Text(
+                                text = "এখন আমার মস্তিষ্ক যুক্ত করি: Google Gemini — একটা ফ্রি API Key দরকার।",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = Color.White,
+                                fontWeight = FontWeight.SemiBold
+                            )
+
+                            // 4 Numbered Steps matching video 00:39–00:58
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = com.example.ui.theme.MayaDeepBlack.copy(alpha = 0.45f),
+                                border = BorderStroke(1.dp, com.example.ui.theme.MayaCardBorderBlue.copy(alpha = 0.6f)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    listOf(
+                                        "১. নিচের 'Free API Key নাও' বাটনে চাপ দাও।",
+                                        "২. Google AI Studio খুলে 'Create API Key' ক্লিক করো।",
+                                        "৩. তৈরি হওয়া Key-টা কপি করো।",
+                                        "৪. এখানে ফিরে এসে Paste করো ও সেভ করো।"
+                                    ).forEach { stepLine ->
+                                        Text(
+                                            text = stepLine,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = com.example.ui.theme.MayaSoftStar
+                                        )
+                                    }
+                                }
+                            }
+
+                            Button(
+                                onClick = {
+                                    val intent = android.content.Intent(
+                                        android.content.Intent.ACTION_VIEW,
+                                        android.net.Uri.parse("https://aistudio.google.com/app/apikey")
+                                    ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    runCatching { context.startActivity(intent) }
+                                },
+                                shape = RoundedCornerShape(16.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = com.example.ui.theme.MayaElectricCyan,
+                                    contentColor = com.example.ui.theme.MayaDeepBlack
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .testTag("onboarding_get_free_api_button")
+                            ) {
+                                Icon(Icons.Default.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("Free API Key নাও", fontWeight = FontWeight.ExtraBold)
                             }
 
                             OutlinedTextField(
                                 value = aiApiKey,
                                 onValueChange = { aiApiKey = it },
-                                label = { Text("Paste Personal AI API Key (Optional)") },
+                                label = { Text("Gemini API Key এখানে বসাও", color = com.example.ui.theme.MayaSoftStar) },
                                 singleLine = true,
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedTextColor = Color.White,
+                                    unfocusedTextColor = Color.White,
+                                    focusedBorderColor = com.example.ui.theme.MayaElectricCyan,
+                                    unfocusedBorderColor = com.example.ui.theme.MayaCardBorderBlue,
+                                    cursorColor = com.example.ui.theme.MayaElectricCyan
+                                ),
                                 visualTransformation = if (showKeyPlain) VisualTransformation.None else PasswordVisualTransformation(),
                                 trailingIcon = {
                                     Row {
                                         IconButton(onClick = { showKeyPlain = !showKeyPlain }) {
                                             Icon(
                                                 if (showKeyPlain) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                                                contentDescription = "Toggle visibility"
+                                                contentDescription = "Toggle visibility",
+                                                tint = com.example.ui.theme.MayaSoftStar
                                             )
                                         }
-                                        IconButton(onClick = {
+                                        TextButton(onClick = {
                                             val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                                             val clip = cm?.primaryClip?.getItemAt(0)?.text?.toString()?.trim().orEmpty()
                                             if (clip.isNotBlank()) aiApiKey = clip
                                         }) {
-                                            Icon(Icons.Default.ContentPaste, contentDescription = "Paste Key")
+                                            Text("Paste করো", color = com.example.ui.theme.MayaElectricCyan, fontWeight = FontWeight.Bold)
                                         }
                                     }
                                 },
@@ -243,47 +320,43 @@ fun ArfinOnboardingFlow(
                             )
 
                             Surface(
-                                color = ArfinEmerald.copy(alpha = 0.12f),
-                                shape = RoundedCornerShape(14.dp),
+                                color = ArfinEmerald.copy(alpha = 0.14f),
+                                shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Text(
-                                    text = "Key না থাকলেও সমস্যা নেই — ARFIN Built-in Cloud AI সরাসরি ফ্রিতে কাজ করবে। Key পেস্ট করলে তোমার key এনক্রিপ্ট হয়ে সেভ থাকবে।",
+                                    text = "তোমার Key সরাসরি ফোনের এনক্রিপ্টেড Keystore-এ নিরাপদে সেভ থাকবে।",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.padding(12.dp)
+                                    color = com.example.ui.theme.MayaSoftStar,
+                                    modifier = Modifier.padding(10.dp)
                                 )
                             }
                         }
                     }
 
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Button(
-                            onClick = {
-                                mainViewModel.saveCustomGeminiApiKey(aiApiKey)
+                    Button(
+                        onClick = {
+                            val trimmed = aiApiKey.trim()
+                            if (trimmed.isNotBlank()) {
+                                mainViewModel.saveCustomGeminiApiKey(trimmed)
+                                mainViewModel.speakText("তুরফা এখন ভাবতে পারছে! তোমাকে অনেক ধন্যবাদ তুরফাকে সব সেটআপ করে দেওয়ার জন্য।")
                                 step = 2
-                            },
-                            shape = RoundedCornerShape(22.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(54.dp)
-                                .testTag("onboarding_save_key_button")
-                        ) {
-                            Text(
-                                if (aiApiKey.isNotBlank()) "Save API Key & Next" else "Continue with Built-in Cloud",
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                        OutlinedButton(
-                            onClick = {
-                                mainViewModel.saveCustomGeminiApiKey("")
-                                step = 2
-                            },
-                            shape = RoundedCornerShape(22.dp),
-                            modifier = Modifier.fillMaxWidth().height(48.dp)
-                        ) {
-                            Text("Skip • Use Default ARFIN AI")
-                        }
+                            }
+                        },
+                        enabled = aiApiKey.trim().isNotBlank(),
+                        shape = RoundedCornerShape(22.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = com.example.ui.theme.MayaGlowBlue,
+                            contentColor = Color.White,
+                            disabledContainerColor = com.example.ui.theme.MayaMidNavy,
+                            disabledContentColor = com.example.ui.theme.MayaSoftStar.copy(alpha = 0.55f)
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(54.dp)
+                            .testTag("onboarding_save_key_button")
+                    ) {
+                        Text("সেভ করে এগিয়ে যাও →", fontWeight = FontWeight.ExtraBold)
                     }
                 }
             }
@@ -300,14 +373,38 @@ fun ArfinOnboardingFlow(
     }
 }
 
-private data class AutoPermissionItem(
+private enum class SmartPermStatus(val label: String) {
+    ALLOWED("চালু ✓"),
+    DENIED("বাকি আছে"),
+    PERMANENTLY_DENIED("App Info খোলো"),
+    NOT_REQUESTED("বাকি আছে"),
+    REQUIRED_NOT_SET("বাকি আছে"),
+    SPECIAL_ACCESS("বাকি আছে"),
+    ZERO_PERM_READY("চালু ✓"),
+    NOT_REQUIRED("নিরাপদ মোড")
+}
+
+private data class SmartPermissionItem(
     val id: String,
     val title: String,
-    val subtitle: String,
+    val reason: String,
+    val instructions: String = "",
     val icon: ImageVector,
-    val granted: Boolean,
-    val onTap: () -> Unit
+    val isRequired: Boolean = false,
+    val status: SmartPermStatus,
+    val onAllowOrRetry: (() -> Unit)? = null,
+    val onOpenSettings: (() -> Unit)? = null,
+    val actionLabel: String = "Allow"
 )
+
+private fun findActivity(context: Context): android.app.Activity? {
+    var ctx = context
+    while (ctx is android.content.ContextWrapper) {
+        if (ctx is android.app.Activity) return ctx
+        ctx = ctx.baseContext
+    }
+    return null
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -318,10 +415,22 @@ fun ArfinPermissionsScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(MayaIceTop, MayaIceMid, MayaIceBottom)))
+            .background(
+                Brush.verticalGradient(
+                    listOf(
+                        com.example.ui.theme.MayaDeepBlack,
+                        com.example.ui.theme.MayaDeepNavy,
+                        com.example.ui.theme.MayaMidNavy
+                    )
+                )
+            )
     ) {
         TopAppBar(
-            title = { Text("Permissions Auto-Check") },
+            title = { Text("Smart Permission Setup", color = Color.White, fontWeight = FontWeight.Bold) },
+            colors = TopAppBarDefaults.topAppBarColors(
+                containerColor = Color.Transparent,
+                navigationIconContentColor = com.example.ui.theme.MayaElectricCyan
+            ),
             navigationIcon = {
                 IconButton(onClick = onBack, modifier = Modifier.testTag("permissions_back_button")) {
                     Icon(Icons.Default.ArrowBackIosNew, contentDescription = "Back")
@@ -345,27 +454,47 @@ private fun ArfinPermissionsAutoCheckContent(
     onDone: () -> Unit
 ) {
     val context = LocalContext.current
+    val activity = remember(context) { findActivity(context) }
     val lifecycleOwner = LocalLifecycleOwner.current
     val accConnected by ArfinAccessibilityService.isConnected.collectAsStateWithLifecycle()
     val notifConnected by ArfinNotificationListenerService.isConnected.collectAsStateWithLifecycle()
+    val permPrefs = remember(context) {
+        context.getSharedPreferences("arfin_perm_history", Context.MODE_PRIVATE)
+    }
 
     var checkTick by remember { mutableIntStateOf(0) }
+    var mediaTestNotice by remember { mutableStateOf<String?>(null) }
+    var showCompletionCelebration by remember { mutableStateOf(false) }
+    var showRestrictedGuide by remember { mutableStateOf(true) }
 
-    // Automatically re-check permission status on ON_RESUME and every 650ms while visible
+    // Re-check real OS permission state on ON_RESUME and every 900ms while open
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                checkTick++
-            }
+            if (event == Lifecycle.Event.ON_RESUME) checkTick++
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     LaunchedEffect(Unit) {
         while (true) {
-            delay(650L)
+            delay(900L)
             checkTick++
         }
+    }
+
+    fun markRequested(perm: String) {
+        permPrefs.edit().putBoolean("asked_$perm", true).apply()
+    }
+
+    fun computeRuntimeStatus(perm: String, required: Boolean = false): SmartPermStatus {
+        val granted = ContextCompat.checkSelfPermission(context, perm) == PackageManager.PERMISSION_GRANTED
+        if (granted) return SmartPermStatus.ALLOWED
+        val wasAsked = permPrefs.getBoolean("asked_$perm", false)
+        if (!wasAsked) return if (required) SmartPermStatus.REQUIRED_NOT_SET else SmartPermStatus.NOT_REQUESTED
+        val canRationale = activity?.let {
+            androidx.core.app.ActivityCompat.shouldShowRequestPermissionRationale(it, perm)
+        } ?: true
+        return if (canRationale) SmartPermStatus.DENIED else SmartPermStatus.PERMANENTLY_DENIED
     }
 
     val singlePermLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
@@ -374,106 +503,217 @@ private fun ArfinPermissionsAutoCheckContent(
     val multiPermLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         checkTick++
     }
+    val photoPickerLauncher = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        mediaTestNotice = if (uri != null) {
+            "Photo Picker কাজ করছে! কোনো broad storage permission ছাড়াই মিডিয়া সিলেক্ট হয়েছে।"
+        } else {
+            "Photo Picker বন্ধ করা হয়েছে (কোনো অতিরিক্ত পারমিশন লাগে না)।"
+        }
+    }
 
-    val micGranted = remember(checkTick) {
-        ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-    }
-    val camGranted = remember(checkTick) {
-        ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
-    }
-    val contactsGranted = remember(checkTick) {
-        ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
-    }
-    val callGranted = remember(checkTick) {
-        ContextCompat.checkSelfPermission(context, Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED
-    }
-    val notifPostGranted = remember(checkTick) {
+    val micStatus = remember(checkTick) { computeRuntimeStatus(Manifest.permission.RECORD_AUDIO, required = true) }
+    val notifStatus = remember(checkTick) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
-        } else true
+            computeRuntimeStatus(Manifest.permission.POST_NOTIFICATIONS)
+        } else SmartPermStatus.ALLOWED
     }
-    val overlayGranted = remember(checkTick) {
-        Settings.canDrawOverlays(context)
+    val contactsStatus = remember(checkTick) { computeRuntimeStatus(Manifest.permission.READ_CONTACTS) }
+    val cameraStatus = remember(checkTick) { computeRuntimeStatus(Manifest.permission.CAMERA) }
+    val locationStatus = remember(checkTick) { computeRuntimeStatus(Manifest.permission.ACCESS_COARSE_LOCATION) }
+    val bluetoothStatus = remember(checkTick) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            computeRuntimeStatus(Manifest.permission.BLUETOOTH_CONNECT)
+        } else SmartPermStatus.ALLOWED
     }
+    val phoneStatus = remember(checkTick) { computeRuntimeStatus(Manifest.permission.CALL_PHONE) }
+    val overlayGranted = remember(checkTick) { Settings.canDrawOverlays(context) }
+
+    LaunchedEffect(micStatus) {
+        if (micStatus == SmartPermStatus.ALLOWED) {
+            showCompletionCelebration = true
+        }
+    }
+
+    val openAppSettings = { mainViewModel.phoneControl.openAppDetailsSettings() }
 
     val items = listOf(
-        AutoPermissionItem(
+        SmartPermissionItem(
             id = "mic",
-            title = "Microphone (ভয়েস কথা বলা)",
-            subtitle = "Talk live with ARFIN & Voice Add",
+            title = "1. Microphone • মাইক্রোফোন",
+            reason = "TURFA AI-এর সাথে সরাসরি বাংলা ও ইংরেজি ভয়েস কথোপকথন এবং Voice Studio রেকর্ডিংয়ের জন্য আবশ্যক।",
+            instructions = "স্থায়ীভাবে Deny হলে Open App Settings > Permissions > Microphone > Allow চালু করুন।",
             icon = Icons.Default.Mic,
-            granted = micGranted,
-            onTap = { singlePermLauncher.launch(Manifest.permission.RECORD_AUDIO) }
+            isRequired = true,
+            status = micStatus,
+            onAllowOrRetry = {
+                markRequested(Manifest.permission.RECORD_AUDIO)
+                singlePermLauncher.launch(Manifest.permission.RECORD_AUDIO)
+            },
+            onOpenSettings = openAppSettings,
+            actionLabel = if (micStatus == SmartPermStatus.DENIED) "Retry" else "Allow"
         ),
-        AutoPermissionItem(
-            id = "camera",
-            title = "Camera (Scan & Vision)",
-            subtitle = "Analyze objects, text & documents",
-            icon = Icons.Default.CameraAlt,
-            granted = camGranted,
-            onTap = { singlePermLauncher.launch(Manifest.permission.CAMERA) }
-        ),
-        AutoPermissionItem(
-            id = "contacts",
-            title = "Contacts (নাম্বার খোঁজা)",
-            subtitle = "Call or message saved contacts by voice",
-            icon = Icons.Default.Contacts,
-            granted = contactsGranted,
-            onTap = { singlePermLauncher.launch(Manifest.permission.READ_CONTACTS) }
-        ),
-        AutoPermissionItem(
-            id = "call",
-            title = "Phone Call Control",
-            subtitle = "Voice-initiated phone dialing",
-            icon = Icons.Default.Call,
-            granted = callGranted,
-            onTap = { singlePermLauncher.launch(Manifest.permission.CALL_PHONE) }
-        ),
-        AutoPermissionItem(
+        SmartPermissionItem(
             id = "notif_post",
-            title = "Notifications",
-            subtitle = "Alarms, reminders & voice standby",
+            title = "2. Notifications • নোটিফিকেশন",
+            reason = "অ্যালার্ম, রিমাইন্ডার, ভয়েস স্ট্যান্ডবাই এবং ফিলিং সার্ভিস স্ট্যাটাস দেখানোর জন্য।",
+            instructions = "Open App Settings > Notifications চালু করুন।",
             icon = Icons.Default.NotificationsActive,
-            granted = notifPostGranted,
-            onTap = {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            status = notifStatus,
+            onAllowOrRetry = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                {
+                    markRequested(Manifest.permission.POST_NOTIFICATIONS)
                     singlePermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                 }
-            }
+            } else null,
+            onOpenSettings = openAppSettings,
+            actionLabel = if (notifStatus == SmartPermStatus.DENIED) "Retry" else "Allow"
         ),
-        AutoPermissionItem(
+        SmartPermissionItem(
+            id = "contacts",
+            title = "3. Contacts • কন্টাক্টস",
+            reason = "ভয়েস কমান্ড দিয়ে নাম ধরে কল বা WhatsApp মেসেজ করতে (ঐচ্ছিক)।",
+            instructions = "Open App Settings > Permissions > Contacts থেকে Allow করুন।",
+            icon = Icons.Default.Contacts,
+            status = contactsStatus,
+            onAllowOrRetry = {
+                markRequested(Manifest.permission.READ_CONTACTS)
+                singlePermLauncher.launch(Manifest.permission.READ_CONTACTS)
+            },
+            onOpenSettings = openAppSettings,
+            actionLabel = if (contactsStatus == SmartPermStatus.DENIED) "Retry" else "Allow"
+        ),
+        SmartPermissionItem(
+            id = "camera",
+            title = "4. Camera • ক্যামেরা",
+            reason = "AI Vision স্ক্যান, ডকুমেন্ট/বই পড়া ও ফটো বিশ্লেষণের জন্য (ঐচ্ছিক)।",
+            instructions = "Open App Settings > Permissions > Camera চালু করুন।",
+            icon = Icons.Default.CameraAlt,
+            status = cameraStatus,
+            onAllowOrRetry = {
+                markRequested(Manifest.permission.CAMERA)
+                singlePermLauncher.launch(Manifest.permission.CAMERA)
+            },
+            onOpenSettings = openAppSettings,
+            actionLabel = if (cameraStatus == SmartPermStatus.DENIED) "Retry" else "Allow"
+        ),
+        SmartPermissionItem(
+            id = "photos",
+            title = "5. Photos & Videos • ছবি ও ভিডিও",
+            reason = "TURFA নিরাপদ Android Photo Picker ব্যবহার করে — আলাদা কোনো broad storage permission ছাড়াই শুধু আপনার নির্বাচিত ফটো/ভিডিও শেয়ার হবে।",
+            icon = Icons.Default.PhotoLibrary,
+            status = SmartPermStatus.ZERO_PERM_READY,
+            onAllowOrRetry = {
+                photoPickerLauncher.launch(
+                    androidx.activity.result.PickVisualMediaRequest(
+                        ActivityResultContracts.PickVisualMedia.ImageAndVideo
+                    )
+                )
+            },
+            actionLabel = "Test Picker"
+        ),
+        SmartPermissionItem(
+            id = "location",
+            title = "6. Location • লোকেশন (Approximate)",
+            reason = "আপনার এলাকার লাইভ আবহাওয়া ও স্থানীয় তথ্যের জন্য (ঐচ্ছিক, শুধু আনুমানিক লোকেশন)।",
+            instructions = "Open App Settings > Permissions > Location থেকে চালু করুন।",
+            icon = Icons.Default.LocationOn,
+            status = locationStatus,
+            onAllowOrRetry = {
+                markRequested(Manifest.permission.ACCESS_COARSE_LOCATION)
+                singlePermLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
+            },
+            onOpenSettings = openAppSettings,
+            actionLabel = if (locationStatus == SmartPermStatus.DENIED) "Retry" else "Allow"
+        ),
+        SmartPermissionItem(
+            id = "bluetooth",
+            title = "7. Bluetooth • ব্লুটুথ অডিও",
+            reason = "ব্লুটুথ হেডসেট বা স্পিকারের মাধ্যমে ভয়েস আউটপুট ও মাইক সংযোগের জন্য (ঐচ্ছিক)।",
+            instructions = "Open App Settings > Permissions > Nearby Devices চালু করুন।",
+            icon = Icons.Default.Bluetooth,
+            status = bluetoothStatus,
+            onAllowOrRetry = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                {
+                    markRequested(Manifest.permission.BLUETOOTH_CONNECT)
+                    singlePermLauncher.launch(Manifest.permission.BLUETOOTH_CONNECT)
+                }
+            } else null,
+            onOpenSettings = openAppSettings,
+            actionLabel = if (bluetoothStatus == SmartPermStatus.DENIED) "Retry" else "Allow"
+        ),
+        SmartPermissionItem(
+            id = "phone",
+            title = "8. Phone Call • ফোন কল",
+            reason = "ভয়েস নির্দেশে সরাসরি কল করার জন্য (ঐচ্ছিক — না দিলেও Phone Dialer কাজ করবে)।",
+            instructions = "Open App Settings > Permissions > Phone চালু করুন।",
+            icon = Icons.Default.Call,
+            status = phoneStatus,
+            onAllowOrRetry = {
+                markRequested(Manifest.permission.CALL_PHONE)
+                singlePermLauncher.launch(Manifest.permission.CALL_PHONE)
+            },
+            onOpenSettings = openAppSettings,
+            actionLabel = if (phoneStatus == SmartPermStatus.DENIED) "Retry" else "Allow"
+        ),
+        SmartPermissionItem(
+            id = "sms",
+            title = "9. SMS • মেসেজ (নিরাপদ মোড)",
+            reason = "Google Play ও প্রাইভেসি নীতিমালা অনুযায়ী TURFA অপ্রয়োজনীয় SMS পারমিশন চায় না। প্রয়োজনে আপনার ডিফল্ট মেসেজ অ্যাপে খসড়া খুলে দেয়।",
+            icon = Icons.Default.Sms,
+            status = SmartPermStatus.NOT_REQUIRED
+        ),
+        SmartPermissionItem(
             id = "overlay",
-            title = "Display Overlay (ভাসমান ARFIN)",
-            subtitle = "অ্যাপ থেকে বের হলে স্ক্রিনের উপর ভাসবে ও কাজ করবে",
+            title = "10a. Special Access: Display Overlay",
+            reason = "অন্য অ্যাপের উপর ভাসমান TURFA অর্ব ব্যবহারের জন্য (ঐচ্ছিক)।",
+            instructions = "সিস্টেম সেটিংসে গিয়ে TURFA AI সিলেক্ট করে 'Allow display over other apps' অন করুন।",
             icon = Icons.Default.Layers,
-            granted = overlayGranted,
-            onTap = { mainViewModel.phoneControl.openOverlayPermissionSettings() }
+            status = if (overlayGranted) SmartPermStatus.ALLOWED else SmartPermStatus.SPECIAL_ACCESS,
+            onAllowOrRetry = { mainViewModel.phoneControl.openOverlayPermissionSettings() },
+            actionLabel = "Open Setting"
         ),
-        AutoPermissionItem(
+        SmartPermissionItem(
             id = "accessibility",
-            title = "ARFIN Phone Automation",
-            subtitle = "Tap to open Accessibility & auto-verify",
+            title = "10b. Special Access: Accessibility",
+            reason = "শুধুমাত্র আপনার অনুমোদিত স্ক্রিন অটোমেশন কমান্ড চালানোর জন্য (ঐচ্ছিক)।",
+            instructions = "Accessibility > Downloaded apps > TURFA AI চালু করুন।",
             icon = Icons.Default.AccessibilityNew,
-            granted = accConnected,
-            onTap = { mainViewModel.phoneControl.openAccessibilitySettings() }
+            status = if (accConnected) SmartPermStatus.ALLOWED else SmartPermStatus.SPECIAL_ACCESS,
+            onAllowOrRetry = { mainViewModel.phoneControl.openAccessibilitySettings() },
+            actionLabel = "Open Setting"
         ),
-        AutoPermissionItem(
+        SmartPermissionItem(
             id = "notif_listener",
-            title = "Notification Reader",
-            subtitle = "Tap to enable Notification Access",
+            title = "10c. Special Access: Notification Access",
+            reason = "আগত নোটিফিকেশন পড়ে শোনানোর জন্য (ঐচ্ছিক)।",
+            instructions = "Notification access তালিকা থেকে TURFA AI অনুমোদন করুন।",
             icon = Icons.Default.MarkChatRead,
-            granted = notifConnected,
-            onTap = { mainViewModel.phoneControl.openNotificationListenerSettings() }
+            status = if (notifConnected) SmartPermStatus.ALLOWED else SmartPermStatus.SPECIAL_ACCESS,
+            onAllowOrRetry = { mainViewModel.phoneControl.openNotificationListenerSettings() },
+            actionLabel = "Open Setting"
         )
     )
 
-    val grantedCount = items.count { it.granted }
+    val grantedCount = items.count {
+        it.status == SmartPermStatus.ALLOWED ||
+            it.status == SmartPermStatus.ZERO_PERM_READY ||
+            it.status == SmartPermStatus.NOT_REQUIRED
+    }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 20.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+            .background(
+                Brush.verticalGradient(
+                    listOf(
+                        com.example.ui.theme.MayaDeepBlack,
+                        com.example.ui.theme.MayaDeepNavy,
+                        com.example.ui.theme.MayaMidNavy
+                    )
+                )
+            )
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         if (isOnboarding) {
             Row(
@@ -482,25 +722,79 @@ private fun ArfinPermissionsAutoCheckContent(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 TextButton(onClick = onBack) {
-                    Icon(Icons.Default.ArrowBackIosNew, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(Icons.Default.ArrowBackIosNew, contentDescription = null, tint = com.example.ui.theme.MayaElectricCyan, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("Back")
+                    Text("Back", color = com.example.ui.theme.MayaElectricCyan)
                 }
                 Text(
                     text = "Step 3 of 3",
                     style = MaterialTheme.typography.labelLarge,
-                    color = MayaSkyBlue,
+                    color = com.example.ui.theme.MayaElectricCyan,
                     fontWeight = FontWeight.Bold
                 )
             }
         }
 
-        // Auto-Check Summary Card
-        NeumorphicSurface(
-            shape = RoundedCornerShape(22.dp),
+        // Celebratory Banner when required Microphone permission is granted
+        androidx.compose.animation.AnimatedVisibility(visible = showCompletionCelebration) {
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = ArfinEmerald.copy(alpha = 0.16f),
+                border = BorderStroke(1.2.dp, ArfinEmerald.copy(alpha = 0.65f)),
+                modifier = Modifier.fillMaxWidth().testTag("permission_ready_banner")
+            ) {
+                Row(
+                    modifier = Modifier.padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Icon(
+                        Icons.Default.CheckCircle,
+                        contentDescription = "Ready",
+                        tint = ArfinEmerald,
+                        modifier = Modifier.size(32.dp)
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "TURFA AI প্রস্তুত!",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = Color.White
+                        )
+                        Text(
+                            text = "প্রয়োজনীয় পারমিশন চালু হয়েছে। ঐচ্ছিক পারমিশন ছাড়াই এগিয়ে যেতে পারো।",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = com.example.ui.theme.MayaSoftStar
+                        )
+                    }
+                }
+            }
+        }
+
+        mediaTestNotice?.let { notice ->
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = com.example.ui.theme.MayaCardDarkNavy,
+                border = BorderStroke(1.dp, com.example.ui.theme.MayaElectricCyan.copy(alpha = 0.45f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    notice,
+                    color = com.example.ui.theme.MayaSoftStar,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(10.dp)
+                )
+            }
+        }
+
+        // Progress Overview Card
+        Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = com.example.ui.theme.MayaCardDarkNavy,
+            border = BorderStroke(1.dp, com.example.ui.theme.MayaCardBorderBlue),
             modifier = Modifier.fillMaxWidth()
         ) {
-            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -508,122 +802,266 @@ private fun ArfinPermissionsAutoCheckContent(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Permissions Auto-Check",
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.ExtraBold
+                            text = "Smart Permissions",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = Color.White
                         )
                         Text(
-                            text = "টিপ দিলে সাথে সাথে পারমিশন অটো-চেক হয়ে সবুজ টিক দেখাবে",
+                            text = "কোনো জোর নেই — শুধু প্রয়োজনীয় পারমিশন বুঝে Allow করো।",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = com.example.ui.theme.MayaSoftStar.copy(alpha = 0.85f)
                         )
                     }
                     Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = ArfinEmerald.copy(alpha = 0.14f)
+                        shape = RoundedCornerShape(12.dp),
+                        color = com.example.ui.theme.MayaGlowBlue.copy(alpha = 0.2f)
                     ) {
                         Text(
                             text = "$grantedCount / ${items.size}",
-                            style = MaterialTheme.typography.titleMedium,
+                            color = com.example.ui.theme.MayaElectricCyan,
                             fontWeight = FontWeight.Bold,
-                            color = ArfinEmerald,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                         )
                     }
                 }
-
                 LinearProgressIndicator(
                     progress = { grantedCount.toFloat() / items.size.toFloat() },
-                    modifier = Modifier.fillMaxWidth().height(7.dp).clip(RoundedCornerShape(6.dp)),
-                    color = ArfinEmerald,
-                    trackColor = MayaSkyBlue.copy(alpha = 0.16f)
+                    modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(6.dp)),
+                    color = com.example.ui.theme.MayaElectricCyan,
+                    trackColor = com.example.ui.theme.MayaMidNavy
                 )
-
                 Button(
                     onClick = {
-                        val toRequest = mutableListOf<String>()
-                        if (!micGranted) toRequest.add(Manifest.permission.RECORD_AUDIO)
-                        if (!camGranted) toRequest.add(Manifest.permission.CAMERA)
-                        if (!contactsGranted) toRequest.add(Manifest.permission.READ_CONTACTS)
-                        if (!callGranted) toRequest.add(Manifest.permission.CALL_PHONE)
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !notifPostGranted) {
-                            toRequest.add(Manifest.permission.POST_NOTIFICATIONS)
+                        val requested = mutableListOf(
+                            Manifest.permission.RECORD_AUDIO,
+                            Manifest.permission.CAMERA,
+                            Manifest.permission.READ_CONTACTS,
+                            Manifest.permission.CALL_PHONE,
+                            Manifest.permission.ACCESS_COARSE_LOCATION
+                        )
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            requested.add(Manifest.permission.POST_NOTIFICATIONS)
                         }
-                        if (toRequest.isNotEmpty()) {
-                            multiPermLauncher.launch(toRequest.toTypedArray())
-                        } else {
-                            checkTick++
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                            requested.add(Manifest.permission.BLUETOOTH_CONNECT)
+                        }
+                        val missing = requested.filter {
+                            ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED
+                        }
+                        missing.forEach { markRequested(it) }
+                        if (missing.isNotEmpty()) {
+                            multiPermLauncher.launch(missing.toTypedArray())
                         }
                     },
-                    shape = RoundedCornerShape(18.dp),
-                    modifier = Modifier.fillMaxWidth().height(48.dp).testTag("allow_all_permissions_button")
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = com.example.ui.theme.MayaGlowBlue,
+                        contentColor = Color.White
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag("permissions_allow_all_button")
                 ) {
-                    Icon(Icons.Default.VerifiedUser, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Default.DoneAll, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Allow All & Auto-Check", fontWeight = FontWeight.Bold)
+                    Text("সব Allow করো", fontWeight = FontWeight.ExtraBold)
                 }
             }
         }
 
-        // Scrollable Permission Checklist
+        // Futuristic Permission Cards List
         LazyColumn(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(10.dp),
-            contentPadding = PaddingValues(bottom = 8.dp)
+            contentPadding = PaddingValues(bottom = 10.dp)
         ) {
-            items(items, key = { it.id }) { item ->
-                val pillBg by animateColorAsState(
-                    targetValue = if (item.granted) ArfinEmerald.copy(alpha = 0.16f) else MayaSkyBlue.copy(alpha = 0.14f),
-                    label = "permBg"
-                )
-                NeumorphicSurface(
+            // SMS / Restricted Setting Guidance Card matching video 01:05–01:26
+            item(key = "restricted_guide_card") {
+                Surface(
                     shape = RoundedCornerShape(18.dp),
-                    onClick = item.onTap,
+                    color = Color(0xFF2B2111),
+                    border = BorderStroke(1.dp, Color(0xFFFFC14D).copy(alpha = 0.55f)),
+                    modifier = Modifier.fillMaxWidth().testTag("restricted_settings_guide_card")
+                ) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(Icons.Default.Shield, contentDescription = null, tint = Color(0xFFFFC14D))
+                                Text(
+                                    text = "সুইচ ধূসর বা ব্লক দেখাচ্ছে?",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = Color(0xFFFFE082)
+                                )
+                            }
+                            TextButton(onClick = { showRestrictedGuide = !showRestrictedGuide }) {
+                                Text(
+                                    if (showRestrictedGuide) "লুকাও" else "দেখো",
+                                    color = Color(0xFFFFC14D),
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                        androidx.compose.animation.AnimatedVisibility(visible = showRestrictedGuide) {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(
+                                    text = "SMS রিডার বা Accessibility/Notification সুইচ ব্লক থাকলে Android-এ এভাবে আনলক করো:",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = com.example.ui.theme.MayaSoftStar
+                                )
+                                listOf(
+                                    "১. App Info খোলো",
+                                    "২. উপরের তিন ডট (⋮) মেনুতে ট্যাপ করো",
+                                    "৩. Allow restricted settings চালু করো",
+                                    "৪. ফিরে এসে সুইচটা অন করো"
+                                ).forEach { stepText ->
+                                    Text(
+                                        text = stepText,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = Color.White
+                                    )
+                                }
+                                Button(
+                                    onClick = openAppSettings,
+                                    shape = RoundedCornerShape(12.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = Color(0xFFFFC14D),
+                                        contentColor = Color(0xFF1B1406)
+                                    ),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 48.dp)
+                                        .testTag("restricted_open_app_info_button")
+                                ) {
+                                    Icon(Icons.Default.Settings, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("App Info খোলো", fontWeight = FontWeight.ExtraBold)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            items(items, key = { it.id }) { item ->
+                val badgeColor = when (item.status) {
+                    SmartPermStatus.ALLOWED, SmartPermStatus.ZERO_PERM_READY -> ArfinEmerald
+                    SmartPermStatus.PERMANENTLY_DENIED -> Color(0xFFFF7B7B)
+                    SmartPermStatus.DENIED,
+                    SmartPermStatus.NOT_REQUESTED,
+                    SmartPermStatus.REQUIRED_NOT_SET -> Color(0xFFFFC14D)
+                    SmartPermStatus.SPECIAL_ACCESS -> Color(0xFFFFC14D)
+                    SmartPermStatus.NOT_REQUIRED -> com.example.ui.theme.MayaElectricCyan
+                }
+
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = com.example.ui.theme.MayaCardDarkNavy.copy(alpha = 0.94f),
+                    border = BorderStroke(
+                        1.dp,
+                        if (item.status == SmartPermStatus.ALLOWED) ArfinEmerald.copy(alpha = 0.45f)
+                        else com.example.ui.theme.MayaCardBorderBlue
+                    ),
                     modifier = Modifier.fillMaxWidth().testTag("perm_row_${item.id}")
                 ) {
-                    Row(
+                    Column(
                         modifier = Modifier.padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(42.dp)
-                                .clip(CircleShape)
-                                .background(if (item.granted) ArfinEmerald.copy(alpha = 0.15f) else MayaSkyBlue.copy(alpha = 0.15f)),
-                            contentAlignment = Alignment.Center
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Icon(
-                                imageVector = if (item.granted) Icons.Default.CheckCircle else item.icon,
-                                contentDescription = item.title,
-                                tint = if (item.granted) ArfinEmerald else MayaSkyBlue
+                            Box(
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(CircleShape)
+                                    .background(badgeColor.copy(alpha = 0.16f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = if (item.status == SmartPermStatus.ALLOWED) Icons.Default.CheckCircle else item.icon,
+                                    contentDescription = item.title,
+                                    tint = badgeColor
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = item.title,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White
+                                )
+                                Text(
+                                    text = item.reason,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = com.example.ui.theme.MayaSoftStar.copy(alpha = 0.85f)
+                                )
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = badgeColor.copy(alpha = 0.16f)
+                            ) {
+                                Text(
+                                    text = item.status.label,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = badgeColor,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+
+                        if ((item.status == SmartPermStatus.DENIED ||
+                                item.status == SmartPermStatus.PERMANENTLY_DENIED ||
+                                item.status == SmartPermStatus.SPECIAL_ACCESS) &&
+                            item.instructions.isNotBlank()
+                        ) {
+                            Text(
+                                text = "নির্দেশনা: ${item.instructions}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color(0xFF93C5FD)
                             )
                         }
 
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = item.title,
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = item.subtitle,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = pillBg
-                        ) {
-                            Text(
-                                text = if (item.granted) "✓ Allowed" else "Allow",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = if (item.granted) ArfinEmerald else MayaSkyBlueEnd,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                            )
+                        if (item.status != SmartPermStatus.ALLOWED && item.status != SmartPermStatus.NOT_REQUIRED) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                if (item.status != SmartPermStatus.PERMANENTLY_DENIED && item.onAllowOrRetry != null) {
+                                    Button(
+                                        onClick = item.onAllowOrRetry,
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = com.example.ui.theme.MayaGlowBlue,
+                                            contentColor = Color.White
+                                        ),
+                                        modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                                    ) {
+                                        Text(item.actionLabel, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                                if ((item.status == SmartPermStatus.PERMANENTLY_DENIED || item.status == SmartPermStatus.DENIED) && item.onOpenSettings != null) {
+                                    OutlinedButton(
+                                        onClick = item.onOpenSettings,
+                                        border = BorderStroke(1.dp, com.example.ui.theme.MayaElectricCyan.copy(alpha = 0.6f)),
+                                        modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                                    ) {
+                                        Text("Open App Settings", color = com.example.ui.theme.MayaElectricCyan, fontWeight = FontWeight.SemiBold)
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -633,15 +1071,24 @@ private fun ArfinPermissionsAutoCheckContent(
         Button(
             onClick = onDone,
             shape = RoundedCornerShape(22.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = if (showCompletionCelebration) ArfinEmerald else com.example.ui.theme.MayaGlowBlue,
+                contentColor = Color.White
+            ),
             modifier = Modifier
                 .fillMaxWidth()
                 .height(54.dp)
                 .testTag("onboarding_finish_button")
         ) {
             Text(
-                if (isOnboarding) "Enter ARFIN AI" else "Done",
+                when {
+                    !isOnboarding -> "Done"
+                    showCompletionCelebration -> "TURFA AI প্রস্তুত! • Enter"
+                    else -> "Continue Without Optional Permissions"
+                },
                 fontWeight = FontWeight.ExtraBold
             )
         }
     }
 }
+

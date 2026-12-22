@@ -104,5 +104,6 @@ class SecureCredentialStore(context: Context) {
         const val KEY_SMART_HOME_TOKEN = "smart_home_token"
         const val KEY_ELEVENLABS_API_KEY = "elevenlabs_api_key"
         const val KEY_CUSTOM_GEMINI_API_KEY = "custom_gemini_api_key"
+        const val KEY_MAYA1_API_KEY = "maya1_api_key"
     }
 }

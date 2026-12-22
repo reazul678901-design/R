@@ -124,8 +124,8 @@ class ArfinOverlayService : Service() {
         )
         val notif: Notification = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle("ARFIN Overlay Active")
-            .setContentText("কথা বলো বা স্ক্রিনের যেকোনো কাজ বলো — ভাসমান ARFIN প্রস্তুত।")
+            .setContentTitle("TURFA Overlay Active")
+            .setContentText("কথা বলো বা স্ক্রিনের যেকোনো কাজ বলো — ভাসমান TURFA প্রস্তুত।")
             .setOngoing(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setContentIntent(openAppIntent)
@@ -151,7 +151,7 @@ class ArfinOverlayService : Service() {
             if (nm.getNotificationChannel(CHANNEL_ID) == null) {
                 val ch = NotificationChannel(
                     CHANNEL_ID,
-                    "ARFIN Floating Overlay",
+                    "TURFA Floating Overlay",
                     NotificationManager.IMPORTANCE_LOW
                 )
                 nm.createNotificationChannel(ch)
@@ -218,7 +218,7 @@ class ArfinOverlayService : Service() {
             marginEnd = dp(8)
         })
         val bTitle = TextView(this).apply {
-            text = "ARFIN"
+            text = "TURFA"
             setTextColor(Color.WHITE)
             textSize = 14f
             setTypeface(typeface, android.graphics.Typeface.BOLD)
@@ -252,7 +252,7 @@ class ArfinOverlayService : Service() {
             gravity = Gravity.CENTER_VERTICAL
         }
         val headerTitle = TextView(this).apply {
-            text = "ARFIN Overlay"
+            text = "TURFA Overlay"
             setTextColor(Color.parseColor("#0F172A"))
             textSize = 15f
             setTypeface(typeface, android.graphics.Typeface.BOLD)

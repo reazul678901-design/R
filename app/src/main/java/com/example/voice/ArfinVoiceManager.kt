@@ -65,7 +65,8 @@ data class VoiceOption(
 class ArfinVoiceManager(
     private val context: Context,
     private val aiEngine: ArfinAiEngine? = null,
-    private val voiceCloneEngine: VoiceCloneEngine? = null
+    private val voiceCloneEngine: VoiceCloneEngine? = null,
+    val maya1Client: Maya1VoiceClient = Maya1VoiceClient()
 ) : TextToSpeech.OnInitListener {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
@@ -93,7 +94,7 @@ class ArfinVoiceManager(
     private val _availableSystemVoices = MutableStateFlow<List<Voice>>(emptyList())
     val availableSystemVoices: StateFlow<List<Voice>> = _availableSystemVoices.asStateFlow()
 
-    private val _activeEngineUsed = MutableStateFlow("ARFIN Real Voice")
+    private val _activeEngineUsed = MutableStateFlow("Maya-1 Neural")
     val activeEngineUsed: StateFlow<String> = _activeEngineUsed.asStateFlow()
 
     private val _lastError = MutableStateFlow<String?>(null)
@@ -192,10 +193,11 @@ class ArfinVoiceManager(
     )
 
     val geminiNeuralVoices: List<String> = listOf(
-        "Aoede",
         "Kore",
-        "Puck",
+        "Aoede",
+        "Leda",
         "Zephyr",
+        "Puck",
         "Charon",
         "Fenrir"
     )
@@ -328,6 +330,7 @@ class ArfinVoiceManager(
         activeClonedVoice: ClonedVoiceEntity? = null,
         elevenLabsApiKey: String = "",
         customGeminiApiKey: String = "",
+        maya1ApiKey: String = "",
         onDone: (() -> Unit)? = null
     ) {
         currentSettings = settings
@@ -349,10 +352,81 @@ class ArfinVoiceManager(
         _lastError.value = null
         onSpeechFinishedCallback = onDone
 
+        if (!settings.voiceOutputEnabled) {
+            stopSpeaking()
+            finishPlaybackAndMaybeRearm(onDone)
+            return
+        }
+
         val normalizedEngine = normalizeVoiceEngine(settings.voiceEngine)
+        val useMaya1Backend = normalizedEngine == "Maya-1 Backend" && settings.maya1BackendUrl.isNotBlank()
         val useCloned = (settings.clonedVoiceEnabled || normalizedEngine == "Added Voice") && activeClonedVoice != null
-        val useRealNeuralVoice = normalizedEngine == "ARFIN Real Voice" ||
+        val useRealNeuralVoice = normalizedEngine == "Maya-1 Neural" ||
+            (normalizedEngine == "Maya-1 Backend" && settings.maya1BackendUrl.isBlank()) ||
             (useCloned && activeClonedVoice?.remoteVoiceId.isNullOrBlank())
+
+        if (useMaya1Backend) {
+            speechJob = scope.launch {
+                try {
+                    _voiceState.value = VoiceState.PROCESSING
+                    _activeEngineUsed.value = "Maya-1 Backend (maya-research/maya1)"
+                    val res = maya1Client.synthesize(
+                        rawEndpointUrl = settings.maya1BackendUrl,
+                        text = cleanText.take(700),
+                        languageCode = settings.voiceLanguage,
+                        emotionMood = settings.emotionMood,
+                        bearerToken = maya1ApiKey
+                    )
+                    val audio = res.getOrNull()
+                    if (audio != null && audio.audioBytes.isNotEmpty()) {
+                        val isRawPcm = audio.mimeType.contains("pcm", ignoreCase = true) ||
+                            audio.mimeType.contains("L16", ignoreCase = true)
+                        if (isRawPcm && abs(settings.voiceSpeed - 1.0f) < 0.04f) {
+                            val rate = parsePcmRateFromMime(audio.mimeType, 24000)
+                            val played = playPcmViaAudioTrack(
+                                pcmBytes = audio.audioBytes,
+                                sampleRate = rate,
+                                volume = settings.voiceVolume,
+                                onDone = onDone
+                            )
+                            if (played) return@launch
+                        }
+                        val ext = when {
+                            isRawPcm -> "wav"
+                            audio.mimeType.contains("mpeg", ignoreCase = true) || audio.mimeType.contains("mp3", ignoreCase = true) -> "mp3"
+                            audio.mimeType.contains("ogg", ignoreCase = true) -> "ogg"
+                            else -> "wav"
+                        }
+                        val payload = if (isRawPcm) {
+                            createWavBytesFromPcm(audio.audioBytes, sampleRate = 24000)
+                        } else audio.audioBytes
+                        val outFile = withContext(Dispatchers.IO) {
+                            File(context.cacheDir, "maya1_tts_${System.currentTimeMillis()}.$ext").also { f ->
+                                FileOutputStream(f).use { it.write(payload) }
+                            }
+                        }
+                        playAudioFile(outFile, settings, deleteAfterPlay = true, onDone = onDone)
+                        return@launch
+                    } else {
+                        val err = res.exceptionOrNull()?.message ?: "Maya-1 backend unavailable"
+                        _lastError.value = "Maya-1 সংযোগ পাওয়া যায়নি ($err)। লোকাল ভয়েসে ফলব্যাক করা হচ্ছে।"
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    _lastError.value = "Maya-1 ব্যর্থ: ${e.message}"
+                }
+                speakViaGeminiOrSystemTts(
+                    cleanText = cleanText,
+                    settings = settings,
+                    activeClonedVoice = activeClonedVoice,
+                    useGeminiNeural = true,
+                    customGeminiApiKey = customGeminiApiKey,
+                    onDone = onDone
+                )
+            }
+            return
+        }
 
         if (useCloned && !activeClonedVoice?.remoteVoiceId.isNullOrBlank() &&
             elevenLabsApiKey.isNotBlank() && voiceCloneEngine != null
@@ -421,17 +495,12 @@ class ArfinVoiceManager(
                 val chosenVoice = if (useCloneProfile && activeClonedVoice != null) {
                     activeClonedVoice.recommendedGeminiVoice.ifBlank { settings.geminiVoiceName }
                 } else {
-                    // Cross-gender voice matching: Male user -> Sweet Female Voice (Aoede), Female user -> Handsome Male Voice (Puck)
-                    if (settings.userGender.equals("Female", ignoreCase = true)) {
-                        "Puck"
-                    } else {
-                        settings.geminiVoiceName.ifBlank { "Aoede" }
-                    }
+                    settings.geminiVoiceName.ifBlank { "Kore" }
                 }
                 _activeEngineUsed.value = if (useCloneProfile && activeClonedVoice != null) {
                     "Added Voice (${activeClonedVoice.name})"
                 } else {
-                    "ARFIN Real Voice (${displayMayaVoiceName(chosenVoice)})"
+                    "Maya-1 Neural (${displayMayaVoiceName(chosenVoice)})"
                 }
                 val chunkedText = cleanText.take(900)
                 val (audioBytes, mimeType) = aiEngine.synthesizeNeuralSpeech(
@@ -527,11 +596,26 @@ class ArfinVoiceManager(
                 val chunkSize = 8192
                 while (offset < pcmBytes.size && audioTrack === track) {
                     val toWrite = minOf(chunkSize, pcmBytes.size - offset)
+                    // Compute live amplitude from 16-bit PCM samples so 3D companion & orb pulse with Maya-1 voice
+                    var sum = 0.0
+                    var samples = 0
+                    var idx = offset
+                    while (idx + 1 < offset + toWrite) {
+                        val s = ((pcmBytes[idx + 1].toInt() shl 8) or (pcmBytes[idx].toInt() and 0xFF)).toShort().toInt()
+                        sum += s * s
+                        samples++
+                        idx += 8
+                    }
+                    if (samples > 0) {
+                        val rms = kotlin.math.sqrt(sum / samples) / 14000.0
+                        _rmsLevel.value = rms.toFloat().coerceIn(0.08f, 1.0f)
+                    }
                     val written = track.write(pcmBytes, offset, toWrite, AudioTrack.WRITE_BLOCKING)
                     if (written <= 0) break
                     offset += written
                 }
             }
+            _rmsLevel.value = 0f
             if (audioTrack === track) {
                 releaseAudioTrackOnly()
                 abandonSpeechAudioFocus()
@@ -582,14 +666,14 @@ class ArfinVoiceManager(
 
         val hasBengaliScript = Regex("[\\u0980-\\u09FF]").containsMatchIn(cleanText)
         if (hasBengaliScript && settings.voiceLanguage.startsWith("bn") && !systemTtsSupportsTargetLocale) {
-            _voiceState.value = VoiceState.IDLE
-            _lastError.value = if (!geminiFailureNote.isNullOrBlank()) {
-                "কথা বলা যায়নি (${geminiFailureNote.take(80)}) ও ফোনে বাংলা অফলাইন TTS নেই। Settings থেকে বাংলা TTS চালু করো বা নেট চেক করো।"
-            } else {
-                "ফোনে বাংলা অফলাইন TTS ভয়েস প্যাক নেই — Voice Settings থেকে 'ARFIN Real Voice' চালু রাখো অথবা ফোনের Text-to-speech থেকে Bangla ডাউনলোড করো।"
+            // Try bn-IN or engine default voice instead of silently dropping speech
+            val altRes = tts?.setLanguage(Locale("bn", "IN"))
+            if (altRes == TextToSpeech.LANG_MISSING_DATA || altRes == TextToSpeech.LANG_NOT_SUPPORTED) {
+                runCatching { tts?.setLanguage(Locale.getDefault()) }
             }
-            finishPlaybackAndMaybeRearm(onDone)
-            return
+            _lastError.value = if (!geminiFailureNote.isNullOrBlank()) {
+                "ক্লাউড ভয়েস ধীর হওয়ায় লোকাল ভয়েসে চালানো হচ্ছে।"
+            } else null
         }
 
         requestSpeechAudioFocus()

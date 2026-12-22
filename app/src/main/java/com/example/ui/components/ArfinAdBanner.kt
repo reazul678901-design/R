@@ -29,6 +29,7 @@ fun ArfinAdBanner(
     modifier: Modifier = Modifier,
     adUnitId: String = ArfinAdManager.TEST_BANNER_AD_UNIT_ID
 ) {
+    if (!ArfinAdManager.adsEnabled) return
     var isAdLoaded by remember { mutableStateOf(false) }
     var adLoadError by remember { mutableStateOf<String?>(null) }
 

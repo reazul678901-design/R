@@ -25,11 +25,12 @@ object ArfinAdManager {
 
     private var interstitialAd: InterstitialAd? = null
     private var isInitializing = false
+    var adsEnabled: Boolean = false
     var isInitialized = false
         private set
 
     fun initialize(context: Context, onComplete: () -> Unit = {}) {
-        if (isInitialized || isInitializing) {
+        if (!adsEnabled || isInitialized || isInitializing) {
             onComplete()
             return
         }
@@ -60,6 +61,10 @@ object ArfinAdManager {
         onLoaded: () -> Unit = {},
         onFailed: (String) -> Unit = {}
     ) {
+        if (!adsEnabled) {
+            onFailed("Ads are turned off.")
+            return
+        }
         val adRequest = AdRequest.Builder().build()
         InterstitialAd.load(
             context,
@@ -85,6 +90,10 @@ object ArfinAdManager {
         activity: Activity,
         onDismissed: () -> Unit = {}
     ) {
+        if (!adsEnabled) {
+            onDismissed()
+            return
+        }
         val ad = interstitialAd
         if (ad != null) {
             ad.fullScreenContentCallback = object : FullScreenContentCallback() {

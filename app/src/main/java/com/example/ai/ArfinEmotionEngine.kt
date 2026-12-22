@@ -305,11 +305,11 @@ object ArfinEmotionEngine {
     }
 
     fun speechDeliveryHint(mood: String): String = when (mood) {
-        "Angry" -> "Speak in a natural, realistic human female voice (Maya tone) with noticeable annoyance, brisk cadence, and sharp emotional intensity:"
-        "Annoyed" -> "Speak in a warm yet mildly irritated, sassy human conversational tone like a real friend:"
-        "Hurt" -> "Speak softly in a gentle, emotionally hurt and sulky human voice with delicate pauses:"
-        "Loving" -> "Speak very warmly, affectionately, and cheerfully from the heart in a soft, sweet human voice:"
-        "Calm" -> "Speak calmly, soothingly, and gently in a warm, natural human voice:"
-        else -> "Speak naturally like a real friendly human companion (Maya voice style) with lively warmth, natural pauses, and genuine feeling:"
+        "Angry" -> "Maya/Nusaiya style natural human female voice, emotional frustration, warm Bengali/English tone:"
+        "Annoyed" -> "Maya/Nusaiya style playful sassy human female voice, gentle sigh, natural cadence:"
+        "Hurt" -> "Maya/Nusaiya style soft intimate human female voice, tender hurt feeling (অভিমান), delicate pauses:"
+        "Loving" -> "Maya/Nusaiya style close, velvety, warmly smiling affectionate human female voice, gentle breath:"
+        "Calm" -> "Maya/Nusaiya style silky, soothing, unhurried warm human female voice, soft pauses:"
+        else -> "Maya/Nusaiya style lifelike, soft, intimate human female voice, gentle smile and breath, native Bengali/English warmth, zero robot tone:"
     }
 }

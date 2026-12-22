@@ -53,6 +53,7 @@ fun CompleteSettingsScreen(
     mainViewModel: ArfinMainViewModel,
     workspaceViewModel: ArfinWorkspaceViewModel,
     cloudUserEmail: String? = null,
+    initialExpandedSection: String = "ORB",
     onNavigate: (String) -> Unit,
     onBack: () -> Unit
 ) {
@@ -68,11 +69,15 @@ fun CompleteSettingsScreen(
     val voiceCloneStatus by mainViewModel.voiceCloneStatus.collectAsStateWithLifecycle()
     val errorLogs by workspaceViewModel.errorLogs.collectAsStateWithLifecycle()
     val isVoiceBgRunning by mainViewModel.isVoiceServiceRunning.collectAsStateWithLifecycle()
+    val maya1Status by mainViewModel.maya1Status.collectAsStateWithLifecycle()
+    val activeSpeechEngine by mainViewModel.activeSpeechEngineLabel.collectAsStateWithLifecycle()
+    var maya1UrlInput by remember(settings.maya1BackendUrl) { mutableStateOf(settings.maya1BackendUrl) }
+    var maya1ApiKeyInput by remember { mutableStateOf(workspaceViewModel.credentialStore.getSecret(SecureCredentialStore.KEY_MAYA1_API_KEY)) }
 
     val accConnected by ArfinAccessibilityService.isConnected.collectAsStateWithLifecycle()
     val notifConnected by ArfinNotificationListenerService.isConnected.collectAsStateWithLifecycle()
 
-    var expandedSection by remember { mutableStateOf("VC") }
+    var expandedSection by remember(initialExpandedSection) { mutableStateOf(initialExpandedSection) }
 
     // Credential fields (encrypted via Android Keystore)
     var githubToken by remember { mutableStateOf(workspaceViewModel.credentialStore.getSecret(SecureCredentialStore.KEY_GITHUB_TOKEN)) }
@@ -105,14 +110,17 @@ fun CompleteSettingsScreen(
     }
 
     fun save(transform: (ArfinSettings) -> ArfinSettings) {
-        scope.launch { mainViewModel.settingsStore.updateSettings(transform) }
+        scope.launch {
+            mainViewModel.settingsStore.updateSettings(transform)
+            mainViewModel.syncPreferencesToFirebaseIfSignedIn()
+        }
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
         TopAppBar(
             title = {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("ARFIN Settings")
+                    Text("${settings.assistantName} Settings")
                     AutoSaveIndicatorBadge(autoSaveState)
                 }
             },
@@ -132,6 +140,90 @@ fun CompleteSettingsScreen(
                 item {
                     Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
                         Text(msg, modifier = Modifier.padding(12.dp))
+                    }
+                }
+            }
+
+            // ORB. 3D HUMAN COMPANION & ORB SETTINGS (FIRST AT TOP)
+            item {
+                SettingsSectionCard(
+                    "ORB",
+                    "Orb (ওরব ও 3D মডেল)",
+                    "Active: ${settings.orbStyle} • মানুষের মতো হাত নেড়ে কথা বলা 3D মডেল",
+                    expandedSection == "ORB",
+                    { expandedSection = if (expandedSection == "ORB") "" else "ORB" }
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(22.dp),
+                        color = com.example.ui.theme.MayaDeepNavy,
+                        border = BorderStroke(1.dp, com.example.ui.theme.MayaCardBorderBlue),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(292.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            com.example.ui.components.OrbAvatarStage(
+                                orbStyle = settings.orbStyle,
+                                voiceState = com.example.voice.VoiceState.SPEAKING,
+                                rmsLevel = 0.45f,
+                                animationsEnabled = settings.orbAnimationsEnabled,
+                                particlesEnabled = settings.particleEffectsEnabled,
+                                size = 196.dp
+                            )
+                        }
+                    }
+                    SettingsChoiceRow(
+                        "Orb স্টাইল নির্বাচন করো",
+                        listOf("3D Companion", "Energy Orb", "Constellation"),
+                        settings.orbStyle
+                    ) { chosen ->
+                        save { it.copy(orbStyle = chosen) }
+                    }
+                    SettingsToggleRow("Particle Effects (পার্টিকেল ইফেক্ট)", settings.particleEffectsEnabled) { c ->
+                        save { it.copy(particleEffectsEnabled = c) }
+                    }
+                    SettingsToggleRow("Orb Animation (অ্যানিমেশন চালু)", settings.orbAnimationsEnabled) { c ->
+                        save { it.copy(orbAnimationsEnabled = c) }
+                    }
+                    SettingsToggleRow("Master Voice Output (ON/OFF)", settings.voiceOutputEnabled) { on ->
+                        mainViewModel.setVoiceOutputEnabled(on)
+                    }
+                    Button(
+                        onClick = {
+                            val requested = mutableListOf(
+                                Manifest.permission.RECORD_AUDIO,
+                                Manifest.permission.CAMERA,
+                                Manifest.permission.READ_CONTACTS,
+                                Manifest.permission.CALL_PHONE,
+                                Manifest.permission.ACCESS_COARSE_LOCATION
+                            )
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                requested.add(Manifest.permission.POST_NOTIFICATIONS)
+                            }
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                requested.add(Manifest.permission.BLUETOOTH_CONNECT)
+                            }
+                            val missing = requested.filter {
+                                ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED
+                            }
+                            if (missing.isNotEmpty()) {
+                                permLauncher.launch(missing.toTypedArray())
+                            } else {
+                                statusNotice = "সব প্রয়োজনীয় পারমিশন আগেই চালু আছে ✓"
+                            }
+                        },
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("settings_orb_allow_all_permissions_button")
+                    ) {
+                        Icon(Icons.Default.DoneAll, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("সব পারমিশন এলাও করো", fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -163,28 +255,133 @@ fun CompleteSettingsScreen(
                     )
                     SettingsChoiceRow("App Language", listOf("English", "Bengali", "Hindi"), settings.appLanguage) { v -> save { it.copy(appLanguage = v) } }
                     SettingsChoiceRow("Default Response Language", listOf("Auto-Detect", "English", "Bengali", "Hindi"), settings.defaultResponseLanguage) { v -> save { it.copy(defaultResponseLanguage = v) } }
-                    SettingsChoiceRow("Theme Mode", listOf("Light", "Dark", "System"), settings.themeMode) { v -> save { it.copy(themeMode = v) } }
+                    SettingsChoiceRow("Theme Mode", listOf("Light", "Dark", "Black", "System"), settings.themeMode) { v -> save { it.copy(themeMode = v) } }
                     SettingsChoiceRow("Startup Behavior", listOf("Home Orb", "Voice Mode", "Chat"), settings.startupBehavior) { v -> save { it.copy(startupBehavior = v) } }
                 }
             }
 
-            // B. VOICE SETTINGS
+            // B. VOICE SETTINGS & MAYA-1 ENGINE
             item {
-                SettingsSectionCard("B", "B. Voice Settings & Real Voice", "Maya-style natural human voice, speed, pitch, volume & languages", expandedSection == "B", { expandedSection = if (expandedSection == "B") "" else "B" }) {
+                SettingsSectionCard("B", "B. Voice, Maya-1 Engine & Startup", "Built-in Maya-1 Neural voice, optional backend & startup sound", expandedSection == "B", { expandedSection = if (expandedSection == "B") "" else "B" }) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(Icons.Default.GraphicEq, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Active Voice Engine", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(activeSpeechEngine, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
+                            }
+                        }
+                    }
+                    SettingsToggleRow("Master Voice Output (ON/OFF)", settings.voiceOutputEnabled) { on ->
+                        mainViewModel.setVoiceOutputEnabled(on)
+                    }
+                    SettingsToggleRow("Startup Welcome Voice (আমি জেগে উঠেছি...)", settings.startupVoiceEnabled) { c ->
+                        save { it.copy(startupVoiceEnabled = c) }
+                    }
+                    SettingsToggleRow("Startup Energy Animation", settings.startupAnimationEnabled) { c ->
+                        save { it.copy(startupAnimationEnabled = c) }
+                    }
+                    SettingsToggleRow("Orb & Particle Effects", settings.particleEffectsEnabled) { c ->
+                        save { it.copy(particleEffectsEnabled = c, orbAnimationsEnabled = c) }
+                    }
                     SettingsChoiceRow(
                         "Speech Engine",
-                        listOf("ARFIN Real Voice", "Added Voice", "Device Voice"),
+                        listOf("Maya-1 Neural", "Maya-1 Backend", "Added Voice", "Device Voice"),
                         normalizeVoiceEngine(settings.voiceEngine)
                     ) { v ->
                         save { it.copy(voiceEngine = v, clonedVoiceEnabled = v == "Added Voice") }
                     }
+
+                    // Honest Maya-1 External Backend Card
+                    val statusLabel = when (val st = maya1Status) {
+                        is com.example.voice.Maya1ConnectionStatus.NotConfigured -> "Built-in Maya-1 Neural চালু আছে (সার্ভার লাগবে না)"
+                        is com.example.voice.Maya1ConnectionStatus.Checking -> "Checking backend..."
+                        is com.example.voice.Maya1ConnectionStatus.Connected -> "✓ ${st.detail}"
+                        is com.example.voice.Maya1ConnectionStatus.Unavailable -> "Unavailable: ${st.reason}"
+                    }
+                    val statusTint = when (maya1Status) {
+                        is com.example.voice.Maya1ConnectionStatus.Connected -> com.example.ui.theme.ArfinEmerald
+                        is com.example.voice.Maya1ConnectionStatus.Unavailable -> MaterialTheme.colorScheme.error
+                        else -> MaterialTheme.colorScheme.primary
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                        border = BorderStroke(1.dp, statusTint.copy(alpha = 0.4f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("Maya-1 Research Cloud / Self-Hosted Server", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                            Text("দ্রুত বাংলা ও ইংরেজি ভয়েসের জন্য অফিসিয়াল Maya Research Cloud (Tarini) বা নিজের maya-research/maya1 সার্ভার URL দিন।", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(statusLabel, style = MaterialTheme.typography.labelMedium, color = statusTint, fontWeight = FontWeight.SemiBold)
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                item {
+                                    AssistChip(
+                                        onClick = {
+                                            maya1UrlInput = com.example.voice.Maya1VoiceClient.OFFICIAL_CLOUD_URL
+                                            statusNotice = "Maya Research Cloud URL বসানো হয়েছে।"
+                                        },
+                                        label = { Text("Maya Research Cloud URL") },
+                                        leadingIcon = { Icon(Icons.Default.Bolt, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                                    )
+                                }
+                            }
+                            OutlinedTextField(
+                                value = maya1UrlInput,
+                                onValueChange = { maya1UrlInput = it },
+                                label = { Text("Maya-1 Backend URL (https://.../v1/tts)") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth().testTag("settings_maya1_url_input")
+                            )
+                            OutlinedTextField(
+                                value = maya1ApiKeyInput,
+                                onValueChange = { maya1ApiKeyInput = it },
+                                label = { Text("Maya-1 API Key (Bearer Token)") },
+                                visualTransformation = PasswordVisualTransformation(),
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth().testTag("settings_maya1_key_input")
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                Button(
+                                    onClick = {
+                                        mainViewModel.saveMaya1BackendUrl(maya1UrlInput)
+                                        mainViewModel.saveMaya1ApiKey(maya1ApiKeyInput)
+                                        mainViewModel.syncPreferencesToFirebaseIfSignedIn()
+                                        statusNotice = "Maya-1 URL ও API Key সেভ হয়েছে।"
+                                    },
+                                    modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("settings_maya1_save_button")
+                                ) {
+                                    Text("Save")
+                                }
+                                OutlinedButton(
+                                    onClick = {
+                                        mainViewModel.saveMaya1BackendUrl(maya1UrlInput)
+                                        mainViewModel.saveMaya1ApiKey(maya1ApiKeyInput)
+                                        mainViewModel.testMaya1Backend(maya1UrlInput, maya1ApiKeyInput)
+                                    },
+                                    modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("settings_maya1_test_button")
+                                ) {
+                                    Text("Test Status")
+                                }
+                            }
+                        }
+                    }
+
                     val voiceIds = mainViewModel.voiceManager.geminiNeuralVoices
                     SettingsChoiceRow(
-                        "Maya Real Voice Persona",
+                        "Maya / Nusaiya Voice Persona",
                         voiceIds.map { displayMayaVoiceName(it) },
                         displayMayaVoiceName(settings.geminiVoiceName)
                     ) { pickedLabel ->
-                        val matchedId = voiceIds.firstOrNull { displayMayaVoiceName(it) == pickedLabel } ?: "Aoede"
+                        val matchedId = voiceIds.firstOrNull { displayMayaVoiceName(it) == pickedLabel } ?: "Kore"
                         save { it.copy(geminiVoiceName = matchedId) }
                     }
                     SettingsChoiceRow("Fallback Voice Preset", mainViewModel.voiceManager.presetVoices.map { it.label }, settings.selectedVoiceName) { v ->
@@ -201,10 +398,20 @@ fun CompleteSettingsScreen(
                     SettingsToggleRow("Continuous Conversation", settings.continuousConversation) { c -> save { it.copy(continuousConversation = c) } }
                     SettingsToggleRow("Interruptible Speech", settings.interruptibleSpeech) { c -> save { it.copy(interruptibleSpeech = c) } }
                     SettingsToggleRow("Auto Voice Detection (ওর্ব ক্লিক ছাড়াই কথা শোনা)", settings.autoListening) { c -> mainViewModel.setAutoListening(c) }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        Button(onClick = { mainViewModel.playStartupWelcomeVoice() }, modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("settings_welcome_voice_button")) {
+                            Icon(Icons.Default.VolumeUp, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Welcome Voice")
+                        }
+                        OutlinedButton(onClick = { onNavigate("permissions_setup") }, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
+                            Text("Permissions")
+                        }
+                    }
                     Button(onClick = { mainViewModel.previewVoice() }, modifier = Modifier.fillMaxWidth().testTag("settings_voice_preview")) {
-                        Icon(Icons.Default.VolumeUp, contentDescription = null)
+                        Icon(Icons.Default.GraphicEq, contentDescription = null)
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Preview ARFIN Voice")
+                        Text("Preview TURFA Voice")
                     }
                 }
             }
@@ -215,7 +422,7 @@ fun CompleteSettingsScreen(
                     "VC",
                     "Voice Add • ভয়েস স্টুডিও",
                     if (settings.clonedVoiceEnabled && activeClonedVoice != null) "Active: ${activeClonedVoice?.name} (${activeClonedVoice?.engineType})"
-                    else "Upload or record any voice so ARFIN speaks in that voice",
+                    else "Upload or record any voice so TURFA speaks in that voice",
                     expandedSection == "VC",
                     { expandedSection = if (expandedSection == "VC") "" else "VC" }
                 ) {
@@ -335,7 +542,7 @@ fun CompleteSettingsScreen(
                     SettingsToggleRow("Touch Guard (Prevent Accidental Taps)", settings.touchGuardEnabled) { c -> save { it.copy(touchGuardEnabled = c) } }
                     Text("Note: Voice recognition is always paired with explicit UI or PIN confirmation for sensitive operations.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                     OutlinedTextField(value = enrollName, onValueChange = { enrollName = it }, label = { Text("Profile Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    Button(onClick = { workspaceViewModel.enrollVoiceProfile(enrollName, "Hey ARFIN, authorize me", 5.5f); statusNotice = "Voice profile enrolled." }, modifier = Modifier.fillMaxWidth()) {
+                    Button(onClick = { workspaceViewModel.enrollVoiceProfile(enrollName, "Hey TURFA, authorize me", 5.5f); statusNotice = "Voice profile enrolled." }, modifier = Modifier.fillMaxWidth()) {
                         Text("Enroll Authorized Voice Profile")
                     }
                     voiceProfiles.forEach { prof ->
@@ -378,15 +585,15 @@ fun CompleteSettingsScreen(
 
             // E. CHARACTER & FEELINGS
             item {
-                SettingsSectionCard("E", "E. Character, Feelings & Personality", "Live Maya-style Auto Feeling Service, mood & avatar", expandedSection == "E", { expandedSection = if (expandedSection == "E") "" else "E" }) {
-                    SettingsToggleRow("Auto Feeling Service (অটো সার্ভিস চালু)", settings.autoFeelingServiceEnabled) { enable ->
+                SettingsSectionCard("E", "E. Character, Feelings & Personality", "Live mood & avatar settings", expandedSection == "E", { expandedSection = if (expandedSection == "E") "" else "E" }) {
+                    SettingsToggleRow("Dynamic Mood Updates", settings.autoFeelingServiceEnabled) { enable ->
                         mainViewModel.setAutoFeelingServiceEnabled(enable)
                     }
                     Text(
                         text = if (settings.autoFeelingServiceEnabled) {
-                            "অটো সার্ভিস চালু আছে • কথাবার্তা, সময় ও ব্যাটারি অনুযায়ী ARFIN-এর মুড ও ফিলিংস নিজে থেকেই বদলাবে।"
+                            "চালু আছে • কথাবার্তা, সময় ও ব্যাটারি অনুযায়ী TURFA-এর মুড ও ফিলিংস বদলাবে।"
                         } else {
-                            "অটো সার্ভিস বন্ধ আছে • শুধু নিচের ম্যানুয়াল মুড ব্যবহার হবে।"
+                            "বন্ধ আছে • শুধু নিচের ম্যানুয়াল মুড ব্যবহার হবে।"
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -423,7 +630,7 @@ fun CompleteSettingsScreen(
                     Button(
                         onClick = {
                             mainViewModel.saveCustomGeminiApiKey(customGeminiKey)
-                            statusNotice = if (customGeminiKey.isNotBlank()) "Custom AI API key saved & encrypted." else "Using Built-in ARFIN AI Cloud."
+                            statusNotice = if (customGeminiKey.isNotBlank()) "Custom AI API key saved & encrypted." else "Using Built-in TURFA AI Cloud."
                         },
                         modifier = Modifier.fillMaxWidth().testTag("settings_save_gemini_key_button")
                     ) {
@@ -443,6 +650,23 @@ fun CompleteSettingsScreen(
                     Slider(value = settings.temperature, onValueChange = { v -> save { it.copy(temperature = v) } }, valueRange = 0.0f..1.0f)
                     SettingsToggleRow("Streaming Responses", settings.streamingEnabled) { c -> save { it.copy(streamingEnabled = c) } }
                     SettingsToggleRow("Auto Web Search in Chat", settings.webSearchInChat) { c -> save { it.copy(webSearchInChat = c) } }
+                }
+            }
+
+            // API FILE UPLOAD (ZIP / Unzipped API & Config Files)
+            item {
+                SettingsSectionCard(
+                    "API",
+                    "API File Upload (এপিআই ফাইল আপলোড)",
+                    "যেকোনো ZIP বা আনজিপ API ফাইল আপলোড ও সেভ করে বট চালাও",
+                    expandedSection == "API",
+                    { expandedSection = if (expandedSection == "API") "" else "API" }
+                ) {
+                    ApiManagerSettingsContent(
+                        mainViewModel = mainViewModel,
+                        activeApiSlotId = settings.activeApiSlotId,
+                        onStatus = { msg -> statusNotice = msg }
+                    )
                 }
             }
 
@@ -520,13 +744,21 @@ fun CompleteSettingsScreen(
             // L. APPEARANCE SETTINGS
             item {
                 SettingsSectionCard("L", "L. Appearance & Live Wallpaper", "Colors, chat style, orb animations & home wallpaper", expandedSection == "L", { expandedSection = if (expandedSection == "L") "" else "L" }) {
-                    SettingsChoiceRow("Accent Palette", listOf("Cyan", "Indigo", "Emerald", "Amber"), settings.accentTheme) { v -> save { it.copy(accentTheme = v) } }
+                    SettingsChoiceRow("Theme Mode", listOf("Light", "Dark", "Black", "System"), settings.themeMode) { v -> save { it.copy(themeMode = v) } }
+                    Button(
+                        onClick = { onNavigate("themes") },
+                        modifier = Modifier.fillMaxWidth().testTag("settings_open_themes_gallery_button")
+                    ) {
+                        Icon(Icons.Default.Palette, contentDescription = null)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Open 44 Themes Gallery")
+                    }
                     SettingsChoiceRow("Chat Bubble Style", listOf("Glassmorphic", "Compact", "Editorial"), settings.chatBubbleStyle) { v -> save { it.copy(chatBubbleStyle = v) } }
                     SettingsToggleRow("Orb & Particle Animations", settings.orbAnimationsEnabled) { c -> save { it.copy(orbAnimationsEnabled = c) } }
                     Button(onClick = { workspaceViewModel.phoneControl.openLiveWallpaperPicker() }, modifier = Modifier.fillMaxWidth().testTag("settings_live_wallpaper_button")) {
                         Icon(Icons.Default.Wallpaper, contentDescription = null)
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Apply ARFIN Live Wallpaper")
+                        Text("Apply TURFA Live Wallpaper")
                     }
                 }
             }
@@ -581,85 +813,48 @@ fun CompleteSettingsScreen(
                 }
             }
 
-            // Section O: Google Mobile Ads SDK & Monetization
+            // Section O: Google Mobile Ads SDK & Monetization (OFF by default)
             item {
                 SettingsSectionCard(
                     id = "ads_monetization",
-                    title = "O. Ad SDK & Monetization (বিজ্ঞাপন SDK)",
-                    subtitle = "Google Mobile Ads SDK, Test Banners, Interstitial Units",
+                    title = "O. Ad SDK & Monetization (বিজ্ঞাপন বন্ধ)",
+                    subtitle = if (settings.adsEnabled) "Ads ON" else "Ads OFF (বন্ধ আছে)",
                     expanded = expandedSection == "ads_monetization",
                     onToggle = {
                         expandedSection = if (expandedSection == "ads_monetization") "" else "ads_monetization"
                     }
                 ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text(
-                            text = "Google Mobile Ads (AdMob) SDK স্ট্যাটাস ও টেস্ট ইউনিট। এটি অ্যাপের ব্যাকগ্রাউন্ড বা ডিসপ্লে যাতে মসৃণ থাকে তার সাথে সমন্বয় করে কাজ করে।",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        SettingsToggleRow("বিজ্ঞাপন চালু করো (Enable Ads)", settings.adsEnabled) { enable ->
+                            ArfinAdManager.adsEnabled = enable
+                            save { it.copy(adsEnabled = enable) }
+                            if (enable) {
+                                ArfinAdManager.initialize(context)
+                                statusNotice = "Ads চালু করা হয়েছে।"
+                            } else {
+                                statusNotice = "সব বিজ্ঞাপন বন্ধ (OFF) রাখা হয়েছে।"
+                            }
+                        }
                         Surface(
                             shape = RoundedCornerShape(8.dp),
                             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text("• SDK Provider: Google Play Services Ads v23.0.0", style = MaterialTheme.typography.labelSmall)
-                                Text("• Status: Initialized & Active", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                                Text("• Test App ID: ca-app-pub-3940256099942544~3347511713", style = MaterialTheme.typography.labelSmall)
-                                Text("• Banner Unit: ca-app-pub-3940256099942544/6300978111", style = MaterialTheme.typography.labelSmall)
+                                Text(
+                                    text = if (settings.adsEnabled) "• Status: Active" else "• Status: OFF (কোনো বিজ্ঞাপন দেখাবে না)",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = if (settings.adsEnabled) MaterialTheme.colorScheme.primary else com.example.ui.theme.ArfinEmerald,
+                                    fontWeight = FontWeight.Bold
+                                )
                             }
                         }
-
-                        // Live Banner Ad Preview
-                        ArfinAdBanner(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 4.dp)
-                        )
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Button(
-                                onClick = {
-                                    statusNotice = "ইন্টারস্টিশিয়াল অ্যাড লোড হচ্ছে..."
-                                    ArfinAdManager.loadInterstitialAd(
-                                        context = context,
-                                        onLoaded = {
-                                            statusNotice = "অ্যাড লোড হয়েছে! দেখানোর জন্য প্রস্তুত।"
-                                        },
-                                        onFailed = { err ->
-                                            statusNotice = "লোড ব্যর্থ: $err"
-                                        }
-                                    )
-                                },
+                        if (settings.adsEnabled) {
+                            ArfinAdBanner(
                                 modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("load_interstitial_ad_button")
-                            ) {
-                                Text("অ্যাড লোড করুন", fontSize = 12.sp)
-                            }
-
-                            OutlinedButton(
-                                onClick = {
-                                    val activity = context as? Activity
-                                    if (activity != null) {
-                                        ArfinAdManager.showInterstitialAd(activity) {
-                                            statusNotice = "অ্যাড বন্ধ করা হয়েছে।"
-                                        }
-                                    } else {
-                                        statusNotice = "অ্যাক্টিভিটি পাওয়া যায়নি।"
-                                    }
-                                },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("show_interstitial_ad_button")
-                            ) {
-                                Text("অ্যাড দেখান", fontSize = 12.sp)
-                            }
+                                    .fillMaxWidth()
+                                    .padding(vertical = 4.dp)
+                            )
                         }
                     }
                 }

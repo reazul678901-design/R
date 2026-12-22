@@ -149,7 +149,7 @@ fun ArfinVoiceCloneScreen(
                                 text = if (hasElKey) {
                                     "Neural Timbre Cloning Ready (ElevenLabs Multilingual v2 — Bengali, English & Hindi supported)."
                                 } else {
-                                    "Local Acoustic Mode active: uploaded/recorded samples calibrate pitch (Hz) & cadence onto ARFIN Real Voice. Add an ElevenLabs API Key below for exact neural timbre cloning."
+                                    "Local Acoustic Mode active: uploaded/recorded samples calibrate pitch (Hz) & cadence onto Maya-1 Neural. Add an ElevenLabs API Key below for exact neural timbre cloning."
                                 },
                                 style = MaterialTheme.typography.labelMedium,
                                 modifier = Modifier.padding(10.dp)

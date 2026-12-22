@@ -86,24 +86,24 @@ private val mayaDrawerSections = listOf(
         "HOME",
         listOf(
             NavTab("home", "Home", Icons.Default.Home),
-            NavTab("voice", "Voice Live", Icons.Default.GraphicEq),
+            NavTab("settings", "Settings", Icons.Default.Settings),
             NavTab("voice_clone", "Voice Add", Icons.Default.RecordVoiceOver),
-            NavTab("music", "Gaane & Focus Audio", Icons.Default.MusicNote),
+            NavTab("music", "Music & Focus Audio", Icons.Default.MusicNote),
             NavTab("journal", "Daily Journal & Mood", Icons.Default.EditNote),
             NavTab("chat", "AI Chat", Icons.AutoMirrored.Filled.Chat)
         )
     ),
     DrawerSection(
-        "ARFIN TOOLBOX • 360+ TOOLS",
+        "TURFA TOOLBOX • 360+ TOOLS",
         listOf(
             NavTab("tools_hub", "All 360+ Tools Hub", Icons.Default.Apps),
             NavTab("markets", "Markets", Icons.Default.TrendingUp),
             NavTab("marketing", "Marketing", Icons.Default.Storefront),
             NavTab("files", "Documents", Icons.Default.Description),
-            NavTab("photos", "Meri photos", Icons.Default.PhotoLibrary),
+            NavTab("photos", "Photos & Vision", Icons.Default.PhotoLibrary),
             NavTab("coding", "Website / Coding", Icons.Default.Code),
             NavTab("terminal", "Terminal", Icons.Default.Terminal),
-            NavTab("games", "Games with ARFIN", Icons.Default.Castle),
+            NavTab("games", "Games with TURFA", Icons.Default.Castle),
             NavTab("image_gen", "Image Art", Icons.Default.AutoAwesome),
             NavTab("study", "Study Board", Icons.Default.School),
             NavTab("research", "Web Research", Icons.Default.Public),
@@ -118,9 +118,11 @@ private val mayaDrawerSections = listOf(
     DrawerSection(
         "SYSTEM & SETTINGS",
         listOf(
-            NavTab("permissions_setup", "Permissions Auto-Check", Icons.Default.VerifiedUser),
+            NavTab("themes", "Themes (44 Styles)", Icons.Default.Palette),
+            NavTab("overlay_settings", "Overlay Settings", Icons.Default.Layers),
+            NavTab("permissions_setup", "Permissions Setup", Icons.Default.VerifiedUser),
             NavTab("security", "Security & SOS", Icons.Default.Shield),
-            NavTab("settings", "Complete Settings", Icons.Default.Settings)
+            NavTab("api_settings", "API File Upload", Icons.Default.UploadFile)
         )
     )
 )
@@ -132,11 +134,10 @@ class MainActivity : ComponentActivity() {
         // STEP 1: Configure Firebase App Check with launch intent before UI or ViewModels
         configureAppCheck(this, intent)
 
-        // Initialize Google Mobile Ads SDK (AdMob)
-        com.example.ads.ArfinAdManager.initialize(this)
-
-        // Auto-start Feeling & Emotion background service
-        com.example.service.ArfinFeelingService.start(this)
+        // Initialize Google Mobile Ads SDK only if explicitly enabled by user (OFF by default)
+        if (com.example.ads.ArfinAdManager.adsEnabled) {
+            com.example.ads.ArfinAdManager.initialize(this)
+        }
 
         enableEdgeToEdge()
 
@@ -145,19 +146,40 @@ class MainActivity : ComponentActivity() {
                 .collectAsStateWithLifecycle(initialValue = Firebase.auth.currentUser)
             var showSplash by remember { mutableStateOf(true) }
 
+            val mainViewModel: ArfinMainViewModel = viewModel()
+            val settings by mainViewModel.settings.collectAsStateWithLifecycle()
+
+            LaunchedEffect(settings.autoFeelingServiceEnabled) {
+                if (settings.autoFeelingServiceEnabled) {
+                    com.example.service.ArfinFeelingService.start(this@MainActivity)
+                } else {
+                    com.example.service.ArfinFeelingService.stop(this@MainActivity)
+                }
+            }
+
+            LaunchedEffect(settings.adsEnabled) {
+                com.example.ads.ArfinAdManager.adsEnabled = settings.adsEnabled
+                if (settings.adsEnabled) {
+                    com.example.ads.ArfinAdManager.initialize(this@MainActivity)
+                }
+            }
+
             ArfinAiTheme(
-                themeMode = "Light",
+                themeMode = "Dark",
                 accentTheme = "Cyan"
             ) {
                 if (showSplash) {
-                    ArfinSplashScreen(
-                        assistantName = "ARFIN",
-                        onSplashComplete = { showSplash = false }
+                    com.example.ui.components.MayaAnimatedStartupScreen(
+                        assistantName = settings.assistantName,
+                        animationsEnabled = settings.startupAnimationEnabled,
+                        particlesEnabled = settings.particleEffectsEnabled,
+                        onSpeakLine = { line -> mainViewModel.speakText(line) },
+                        onPlayWelcomeVoice = { mainViewModel.playStartupWelcomeVoice() },
+                        onStartupComplete = { showSplash = false }
                     )
                 } else {
                     val uid = Firebase.auth.currentUser?.uid ?: "local_guest_uid"
                     key(uid) {
-                        val mainViewModel: ArfinMainViewModel = viewModel()
                         val workspaceViewModel: ArfinWorkspaceViewModel = viewModel()
                         val cloudViewModel: ArfinCloudViewModel = viewModel(
                             key = uid,
@@ -170,14 +192,13 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                         )
-                        val settings by mainViewModel.settings.collectAsStateWithLifecycle()
                         val navRequest by mainViewModel.navigateRequest.collectAsStateWithLifecycle()
 
                         ArfinAiTheme(
                             themeMode = settings.themeMode,
                             accentTheme = settings.accentTheme
                         ) {
-                            if (!settings.onboardingCompleted) {
+                            if (!settings.onboardingCompleted || !settings.setupV2Completed) {
                                 ArfinOnboardingFlow(
                                     mainViewModel = mainViewModel,
                                     onFinish = { mainViewModel.completeOnboarding() }
@@ -189,7 +210,8 @@ class MainActivity : ComponentActivity() {
                     val drawerState = rememberDrawerState(DrawerValue.Closed)
                     val scope = rememberCoroutineScope()
                     var drawerSearch by remember { mutableStateOf("") }
-                    val isLightMode = settings.themeMode != "Dark"
+                    val isLightMode = settings.themeMode == "Light" ||
+                        (settings.themeMode == "System" && !androidx.compose.foundation.isSystemInDarkTheme())
 
                     LaunchedEffect(settings.startupBehavior) {
                         when (settings.startupBehavior) {
@@ -236,7 +258,7 @@ class MainActivity : ComponentActivity() {
                                     ) {
                                         Image(
                                             painter = painterResource(id = R.drawable.img_arfin_avatar_1797338227924),
-                                            contentDescription = "ARFIN AI Logo",
+                                            contentDescription = "TURFA AI Logo",
                                             contentScale = ContentScale.Crop,
                                             modifier = Modifier
                                                 .size(46.dp)
@@ -278,7 +300,7 @@ class MainActivity : ComponentActivity() {
                                             Box(modifier = Modifier.weight(1f)) {
                                                 if (drawerSearch.isEmpty()) {
                                                     Text(
-                                                        text = "Settings me dhundo / Search...",
+                                                        text = "Search tools & settings...",
                                                         style = MaterialTheme.typography.bodyMedium,
                                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                                     )
@@ -530,11 +552,34 @@ class MainActivity : ComponentActivity() {
                                                     onBack = { navController.popBackStack() }
                                                 )
                                             }
+                                            composable("api_settings") {
+                                                ApiSettingsScreen(
+                                                    mainViewModel = mainViewModel,
+                                                    onBack = { navController.popBackStack() }
+                                                )
+                                            }
                                             composable("settings") {
                                                 CompleteSettingsScreen(
                                                     mainViewModel = mainViewModel,
                                                     workspaceViewModel = workspaceViewModel,
                                                     cloudUserEmail = currentUser?.email,
+                                                    initialExpandedSection = "ORB",
+                                                    onNavigate = navigateTo,
+                                                    onBack = { navController.popBackStack() }
+                                                )
+                                            }
+                                            composable("themes") {
+                                                ThemeGalleryScreen(
+                                                    mainViewModel = mainViewModel,
+                                                    onBack = { navController.popBackStack() }
+                                                )
+                                            }
+                                            composable("overlay_settings") {
+                                                CompleteSettingsScreen(
+                                                    mainViewModel = mainViewModel,
+                                                    workspaceViewModel = workspaceViewModel,
+                                                    cloudUserEmail = currentUser?.email,
+                                                    initialExpandedSection = "I",
                                                     onNavigate = navigateTo,
                                                     onBack = { navController.popBackStack() }
                                                 )
@@ -545,6 +590,16 @@ class MainActivity : ComponentActivity() {
                                         if (showFloatingDock) {
                                             MayaFloatingBottomDock(
                                                 currentRoute = currentRoute,
+                                                voiceOutputEnabled = settings.voiceOutputEnabled,
+                                                onToggleMicMute = {
+                                                    if (settings.voiceOutputEnabled) {
+                                                        mainViewModel.setVoiceOutputEnabled(false)
+                                                        mainViewModel.stopVoiceInteraction()
+                                                    } else {
+                                                        mainViewModel.setVoiceOutputEnabled(true)
+                                                        mainViewModel.resumeAutoVoice()
+                                                    }
+                                                },
                                                 onNavigate = { route ->
                                                     if (route == "home") {
                                                         navController.navigate("home") {
@@ -582,6 +637,7 @@ class MainActivity : ComponentActivity() {
         super.onStop()
         val runtime = ArfinRuntimeContainer.getInstance(this)
         runtime.voiceManager.disableHandsFreeLoop("activity")
+        runtime.voiceManager.stopSpeaking()
         val shouldOverlay = !isChangingConfigurations &&
             !isFinishing &&
             Firebase.auth.currentUser != null &&
@@ -647,9 +703,18 @@ private fun DrawerPillButton(
 @Composable
 private fun MayaFloatingBottomDock(
     currentRoute: String,
+    voiceOutputEnabled: Boolean,
+    onToggleMicMute: () -> Unit,
     onNavigate: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val micBgBrush = if (voiceOutputEnabled) {
+        Brush.verticalGradient(listOf(MayaSkyBlueEnd, MayaSkyBlue))
+    } else {
+        Brush.verticalGradient(listOf(Color(0xFF475569), Color(0xFF991B1B)))
+    }
+    val micGlowColor = if (voiceOutputEnabled) MayaSkyBlue else Color(0xFFEF4444)
+
     Box(
         modifier = modifier.fillMaxWidth().widthIn(max = 520.dp),
         contentAlignment = Alignment.BottomCenter
@@ -681,7 +746,7 @@ private fun MayaFloatingBottomDock(
                     modifier = Modifier.weight(1f).testTag("nav_tab_vision")
                 )
 
-                // Space reserved for elevated center Mic button
+                // Space reserved for elevated center Mic kill-switch button
                 Spacer(modifier = Modifier.width(68.dp))
 
                 DockItem(
@@ -701,16 +766,16 @@ private fun MayaFloatingBottomDock(
             }
         }
 
-        // Elevated Circular Sky-Blue Center Mic Button (Screenshot 1)
+        // Elevated Circular Center Mic Toggle (ON = Glowing Blue Mic, OFF = Muted Red MicOff killing speech & listening)
         Box(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .offset(y = (-14).dp)
                 .size(62.dp)
-                .shadow(12.dp, CircleShape, ambientColor = MayaSkyBlue, spotColor = MayaSkyBlue)
+                .shadow(12.dp, CircleShape, ambientColor = micGlowColor, spotColor = micGlowColor)
                 .clip(CircleShape)
-                .background(Brush.verticalGradient(listOf(MayaSkyBlueEnd, MayaSkyBlue)))
-                .clickable { onNavigate("voice") }
+                .background(micBgBrush)
+                .clickable(onClick = onToggleMicMute)
                 .testTag("nav_tab_voice"),
             contentAlignment = Alignment.Center
         ) {
@@ -718,12 +783,12 @@ private fun MayaFloatingBottomDock(
                 modifier = Modifier
                     .size(46.dp)
                     .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.22f)),
+                    .background(Color.White.copy(alpha = if (voiceOutputEnabled) 0.22f else 0.14f)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    Icons.Default.Mic,
-                    contentDescription = "Voice Live",
+                    imageVector = if (voiceOutputEnabled) Icons.Default.Mic else Icons.Default.MicOff,
+                    contentDescription = if (voiceOutputEnabled) "Mute Voice & Mic" else "Unmute Voice & Mic",
                     tint = Color.White,
                     modifier = Modifier.size(26.dp)
                 )

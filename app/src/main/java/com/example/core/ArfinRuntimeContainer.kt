@@ -39,6 +39,8 @@ class ArfinRuntimeContainer private constructor(appContext: Context) {
     val db = ArfinDatabase.getInstance(appContext)
     val settingsStore = SettingsDataStore(appContext)
     val credentialStore = SecureCredentialStore(appContext)
+    val apiSlotManager = ApiSlotManager(credentialStore)
+    val botFileManager = BotFileManager(appContext)
     val repository = ArfinRepository(db, settingsStore, credentialStore)
 
     val aiEngine = ArfinAiEngine()
@@ -64,7 +66,7 @@ class ArfinRuntimeContainer private constructor(appContext: Context) {
 
     private var feelingLoopJob: Job? = null
 
-    private val _autoFeelingActive = MutableStateFlow(true)
+    private val _autoFeelingActive = MutableStateFlow(false)
     val autoFeelingActive: StateFlow<Boolean> = _autoFeelingActive.asStateFlow()
 
     private val _overlayReplyText = MutableStateFlow("বলো বন্ধু, আমি শুনছি ও তোমার স্ক্রিনের সব কাজ করতে প্রস্তুত!")
@@ -83,7 +85,7 @@ class ArfinRuntimeContainer private constructor(appContext: Context) {
 
     fun startAutoFeelingLoop() {
         if (feelingLoopJob?.isActive == true) return
-        _autoFeelingActive.value = true
+        _autoFeelingActive.value = latestSettings.value.autoFeelingServiceEnabled
         feelingLoopJob = appScope.launch(Dispatchers.Default) {
             while (isActive) {
                 try {
@@ -204,14 +206,18 @@ class ArfinRuntimeContainer private constructor(appContext: Context) {
             )
             val memories = if (curSettings.longTermMemoryEnabled) repository.getTopMemories(8) else emptyList()
             val customKey = credentialStore.getSecret(SecureCredentialStore.KEY_CUSTOM_GEMINI_API_KEY)
+            val activeSlot = apiSlotManager.getSlot(curSettings.activeApiSlotId)?.takeIf { it.isConfigured() }
+            val botFileCtx = botFileManager.getActiveKnowledgeContext()
             val sb = StringBuilder()
             aiEngine.streamChat(
                 userMessage = cleanedPrompt,
                 history = emptyList(),
                 settings = emotionalSettings,
                 memories = memories,
-                extraContext = "Overlay brief mode: keep reply concise (1-3 natural sentences).",
-                customApiKey = customKey
+                extraContext = listOf("Overlay brief mode: keep reply concise (1-3 natural sentences).", botFileCtx)
+                    .filter { it.isNotBlank() }.joinToString("\n\n"),
+                customApiKey = customKey,
+                activeApiSlot = activeSlot
             ).collect { acc ->
                 sb.clear()
                 sb.append(acc)
@@ -237,12 +243,14 @@ class ArfinRuntimeContainer private constructor(appContext: Context) {
         val activeClone = activeClonedVoice.value
         val elevenKey = credentialStore.getSecret(SecureCredentialStore.KEY_ELEVENLABS_API_KEY)
         val geminiKey = credentialStore.getSecret(SecureCredentialStore.KEY_CUSTOM_GEMINI_API_KEY)
+        val maya1Key = credentialStore.getSecret(SecureCredentialStore.KEY_MAYA1_API_KEY)
         voiceManager.speak(
             text = text,
             settings = cur,
             activeClonedVoice = activeClone,
             elevenLabsApiKey = elevenKey,
             customGeminiApiKey = geminiKey,
+            maya1ApiKey = maya1Key,
             onDone = onDone
         )
     }

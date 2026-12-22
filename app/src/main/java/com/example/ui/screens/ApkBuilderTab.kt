@@ -45,7 +45,7 @@ fun ApkBuilderTab(
     val fileCount by viewModel.apkGeneratedFileCount.collectAsStateWithLifecycle()
 
     var sourceCode by remember { mutableStateOf(initialCode.ifBlank { htmlCode }) }
-    var appName by remember { mutableStateOf("My ARFIN App") }
+    var appName by remember { mutableStateOf("My TURFA App") }
     var packageName by remember { mutableStateOf("com.arfin.app.myapp") }
     var versionName by remember { mutableStateOf("1.0.0") }
     var orientation by remember { mutableStateOf("Portrait") }

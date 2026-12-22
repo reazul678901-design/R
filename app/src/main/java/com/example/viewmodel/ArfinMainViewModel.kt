@@ -70,6 +70,8 @@ class ArfinMainViewModel(application: Application) : AndroidViewModel(applicatio
     private val runtime = ArfinRuntimeContainer.getInstance(application)
     val settingsStore = runtime.settingsStore
     val credentialStore = runtime.credentialStore
+    val apiSlotManager = runtime.apiSlotManager
+    val botFileManager = runtime.botFileManager
     val repository = runtime.repository
 
     val aiEngine = runtime.aiEngine
@@ -116,6 +118,7 @@ class ArfinMainViewModel(application: Application) : AndroidViewModel(applicatio
     val isFallbackRecording: StateFlow<Boolean> = voiceManager.isFallbackRecording
     val handsFreeEnabled: StateFlow<Boolean> = voiceManager.handsFreeEnabled
     val isVoiceServiceRunning: StateFlow<Boolean> = ArfinVoiceService.isRunning
+    val maya1Status: StateFlow<com.example.voice.Maya1ConnectionStatus> = voiceManager.maya1Client.status
 
     private val _voiceCloneBusy = MutableStateFlow(false)
     val voiceCloneBusy: StateFlow<Boolean> = _voiceCloneBusy.asStateFlow()
@@ -246,7 +249,7 @@ class ArfinMainViewModel(application: Application) : AndroidViewModel(applicatio
         val shouldSpeak = speakReply ?: curSettings.autoSpeakReplies
         if (voiceManager.matchesSleepCommand(prompt, curSettings.sleepCommand)) {
             voiceManager.setSleeping()
-            _voiceBannerMessage.value = "ARFIN স্লিপ মোডে গেছে। জাগাতে \"${curSettings.wakeWord}\" বলো বা Orb-এ ট্যাপ করো।"
+            _voiceBannerMessage.value = "TURFA স্লিপ মোডে গেছে। জাগাতে \"${curSettings.wakeWord}\" বলো বা Orb-এ ট্যাপ করো।"
             return
         }
 
@@ -325,6 +328,9 @@ class ArfinMainViewModel(application: Application) : AndroidViewModel(applicatio
 
                 val memories = if (emotionalSettings.longTermMemoryEnabled) repository.getTopMemories(15) else emptyList()
                 val customGeminiKey = credentialStore.getSecret(SecureCredentialStore.KEY_CUSTOM_GEMINI_API_KEY)
+                val activeApiSlot = apiSlotManager.getSlot(emotionalSettings.activeApiSlotId)?.takeIf { it.isConfigured() }
+                val botFileCtx = botFileManager.getActiveKnowledgeContext()
+                val combinedContext = listOf(liveSearchContext, botFileCtx).filter { it.isNotBlank() }.joinToString("\n\n")
                 val finalReply = StringBuilder()
 
                 aiEngine.streamChat(
@@ -332,8 +338,9 @@ class ArfinMainViewModel(application: Application) : AndroidViewModel(applicatio
                     history = priorMessages,
                     settings = emotionalSettings,
                     memories = memories,
-                    extraContext = liveSearchContext,
-                    customApiKey = customGeminiKey
+                    extraContext = combinedContext,
+                    customApiKey = customGeminiKey,
+                    activeApiSlot = activeApiSlot
                 ).collect { accumulated ->
                     finalReply.clear()
                     finalReply.append(accumulated)
@@ -373,7 +380,7 @@ class ArfinMainViewModel(application: Application) : AndroidViewModel(applicatio
                         voiceManager.scheduleHandsFreeRearm(520L)
                     }
                 } else {
-                    _chatUiState.value = ChatUiState.Error("ARFIN received an empty response.")
+                    _chatUiState.value = ChatUiState.Error("TURFA received an empty response.")
                     if (curSettings.autoListening) voiceManager.scheduleHandsFreeRearm(900L)
                 }
             } catch (e: TimeoutCancellationException) {
@@ -500,12 +507,14 @@ class ArfinMainViewModel(application: Application) : AndroidViewModel(applicatio
         val activeClone = activeClonedVoice.value
         val elevenLabsKey = credentialStore.getSecret(SecureCredentialStore.KEY_ELEVENLABS_API_KEY)
         val customGeminiKey = credentialStore.getSecret(SecureCredentialStore.KEY_CUSTOM_GEMINI_API_KEY)
+        val maya1Key = credentialStore.getSecret(SecureCredentialStore.KEY_MAYA1_API_KEY)
         voiceManager.speak(
             text = text,
             settings = cur,
             activeClonedVoice = activeClone,
             elevenLabsApiKey = elevenLabsKey,
             customGeminiApiKey = customGeminiKey,
+            maya1ApiKey = maya1Key,
             onDone = onDone
         )
     }
@@ -644,7 +653,7 @@ class ArfinMainViewModel(application: Application) : AndroidViewModel(applicatio
             settingsStore.updateSettings {
                 it.copy(
                     clonedVoiceEnabled = enabled,
-                    voiceEngine = if (enabled) "Added Voice" else "ARFIN Real Voice"
+                    voiceEngine = if (enabled) "Added Voice" else "Maya-1 Neural"
                 )
             }
         }
@@ -657,9 +666,9 @@ class ArfinMainViewModel(application: Application) : AndroidViewModel(applicatio
     fun testClonedVoicePhrase(phrase: String, voice: ClonedVoiceEntity? = activeClonedVoice.value) {
         val text = phrase.trim().ifBlank {
             when (settings.value.voiceLanguage) {
-                "bn-BD" -> "হ্যালো! আমি আরফিন। এখন আমি আপনার দেওয়া ক্লোন করা ভয়েসে কথা বলছি।"
-                "hi-IN" -> "नमस्ते! मैं आरफिन हूँ और अब मैं आपकी क्लोन की गई आवाज़ में बात कर रहा हूँ।"
-                else -> "Hello! I am ARFIN, speaking now with your selected voice clone profile."
+                "bn-BD" -> "হ্যালো! আমি তুরফা। এখন আমি আপনার দেওয়া ক্লোন করা ভয়েসে কথা বলছি।"
+                "hi-IN" -> "नमस्ते! मैं तुर्फा हूँ और अब मैं आपकी क्लोन की गई आवाज़ में बात कर रहा हूँ।"
+                else -> "Hello! I am TURFA, speaking now with your selected voice clone profile."
             }
         }
         val elKey = credentialStore.getSecret(SecureCredentialStore.KEY_ELEVENLABS_API_KEY)
@@ -683,7 +692,7 @@ class ArfinMainViewModel(application: Application) : AndroidViewModel(applicatio
                     it.copy(
                         clonedVoiceEnabled = false,
                         activeClonedVoiceId = -1L,
-                        voiceEngine = "ARFIN Real Voice"
+                        voiceEngine = "Maya-1 Neural"
                     )
                 }
             }
@@ -725,7 +734,7 @@ class ArfinMainViewModel(application: Application) : AndroidViewModel(applicatio
     fun analyzeActiveScreenViaAccessibility(question: String) {
         val service = ArfinAccessibilityService.instance
         if (service == null) {
-            _visionUiState.value = VisionUiState.Error("Enable ARFIN Accessibility Service in Phone Control Settings to read active screen content.")
+            _visionUiState.value = VisionUiState.Error("Enable TURFA Accessibility Service in Phone Control Settings to read active screen content.")
             return
         }
         val screenText = service.captureActiveScreenText()
@@ -943,21 +952,111 @@ class ArfinMainViewModel(application: Application) : AndroidViewModel(applicatio
         credentialStore.putSecret(SecureCredentialStore.KEY_CUSTOM_GEMINI_API_KEY, key.trim())
     }
 
+    fun selectActiveApiSlot(slotId: String) {
+        viewModelScope.launch {
+            settingsStore.updateSettings { it.copy(activeApiSlotId = slotId) }
+        }
+    }
+
+    fun saveApiSlot(slot: com.example.core.ApiSlotConfig, setActive: Boolean = false) {
+        apiSlotManager.saveSlot(slot)
+        if (setActive) {
+            selectActiveApiSlot(slot.id)
+        }
+    }
+
+    fun clearApiSlot(slotId: String) {
+        apiSlotManager.clearSlot(slotId)
+        if (settings.value.activeApiSlotId == slotId) {
+            selectActiveApiSlot(com.example.core.ApiSlotManager.DEFAULT_CLOUD_ID)
+        }
+    }
+
+    suspend fun testApiSlot(slot: com.example.core.ApiSlotConfig): Result<String> = runCatching {
+        aiEngine.testApiSlot(slot, settings.value)
+    }
+
     fun completeOnboarding() {
         viewModelScope.launch {
-            settingsStore.updateSettings { it.copy(onboardingCompleted = true) }
+            settingsStore.updateSettings { it.copy(onboardingCompleted = true, setupV2Completed = true) }
         }
     }
 
     fun reopenOnboarding() {
         viewModelScope.launch {
-            settingsStore.updateSettings { it.copy(onboardingCompleted = false) }
+            settingsStore.updateSettings { it.copy(onboardingCompleted = false, setupV2Completed = false) }
+        }
+    }
+
+    fun setVoiceOutputEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsStore.updateSettings { it.copy(voiceOutputEnabled = enabled) }
+            if (!enabled) {
+                voiceManager.stopSpeaking()
+            }
+        }
+    }
+
+    fun saveMaya1BackendUrl(url: String) {
+        val trimmed = url.trim()
+        voiceManager.maya1Client.syncConfiguredState(trimmed)
+        viewModelScope.launch {
+            settingsStore.updateSettings { it.copy(maya1BackendUrl = trimmed) }
+        }
+    }
+
+    fun saveMaya1ApiKey(apiKey: String) {
+        credentialStore.putSecret(SecureCredentialStore.KEY_MAYA1_API_KEY, apiKey.trim())
+    }
+
+    fun testMaya1Backend(
+        url: String = settings.value.maya1BackendUrl,
+        apiKey: String = credentialStore.getSecret(SecureCredentialStore.KEY_MAYA1_API_KEY)
+    ) {
+        viewModelScope.launch {
+            voiceManager.maya1Client.checkHealth(url, apiKey)
+        }
+    }
+
+    fun playStartupWelcomeVoice() {
+        val cur = settings.value
+        if (!cur.voiceOutputEnabled || !cur.startupVoiceEnabled) return
+        speakText("আমি জেগে উঠেছি, তোমার সঙ্গে কথা বলতে প্রস্তুত।")
+    }
+
+    fun syncPreferencesToFirebaseIfSignedIn() {
+        val user = com.google.firebase.Firebase.let {
+            runCatching { com.google.firebase.auth.FirebaseAuth.getInstance().currentUser }.getOrNull()
+        } ?: return
+        val cur = settings.value
+        viewModelScope.launch {
+            runCatching {
+                val db = com.google.firebase.firestore.FirebaseFirestore.getInstance(
+                    getApplication<Application>().getString(com.example.R.string.firestore_database_id)
+                )
+                db.collection("users").document(user.uid)
+                    .collection("preferences").document("arfin_ui")
+                    .set(
+                        mapOf(
+                            "voiceEngine" to cur.voiceEngine,
+                            "voiceOutputEnabled" to cur.voiceOutputEnabled,
+                            "startupVoiceEnabled" to cur.startupVoiceEnabled,
+                            "startupAnimationEnabled" to cur.startupAnimationEnabled,
+                            "particleEffectsEnabled" to cur.particleEffectsEnabled,
+                            "maya1BackendUrl" to cur.maya1BackendUrl,
+                            "emotionMood" to cur.emotionMood,
+                            "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+                        ),
+                        com.google.firebase.firestore.SetOptions.merge()
+                    )
+            }
         }
     }
 
     override fun onCleared() {
         chatJob?.cancel()
         voiceManager.disableHandsFreeLoop("activity")
+        voiceManager.stopSpeaking()
         super.onCleared()
     }
 }
